@@ -176,7 +176,21 @@ void GameObjectEditor::Initialize()
 		if (object->GetParent())
 		{
 			const Matrix4x4 afterWorld = MakeScaleMatrix(after.scale) * after.rotate.ToMatrix() * MakeTranslateMatrix(after.translate);
-			if (!DecomposeLocal(afterWorld * Inverse(ParentWorldMatrix(*object)), moved))
+			const Matrix4x4 parentWorld = ParentWorldMatrix(*object);
+			// 親が非均一に拡大されていて、子が回っていると、本当のワールド行列は歪み（シア）を持つ。
+			// ギズモは歪みを捨てて作り直すので、その行列をそのまま親の逆行列で戻すと、掴んだだけでローカル値が壊れ、
+			// 毎フレーム積み重なって急に回ったり巨大化したりする。
+			// そこで「ギズモが見ている歪みなしの行列」から「ギズモが返した行列」への差だけを、本当の行列に足す。
+			// 触っていない間は差が単位行列になり、ローカル値は一切変わらない
+			const Matrix4x4 trueWorld = MakeAffineMatrix(before.scale, before.rotate, before.translate) * parentWorld;
+			Transform seen;
+			if (!DecomposeLocal(trueWorld, seen))
+			{
+				return;
+			}
+			const Matrix4x4 seenWorld = MakeAffineMatrix(seen.scale, seen.rotate, seen.translate);
+			const Matrix4x4 delta = Inverse(seenWorld) * afterWorld;
+			if (!DecomposeLocal(trueWorld * delta * Inverse(parentWorld), moved))
 			{
 				return;
 			}

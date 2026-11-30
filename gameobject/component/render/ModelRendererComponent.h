@@ -66,8 +66,9 @@ public:
 
 	/** @brief 影を落とすかを設定する */
 	void SetCastShadow(bool cast);
-	/** @brief 色を設定する */
+	/** @brief 色を設定する。プレハブに保存する */
 	void SetColor(const Vector4& color);
+	const Vector4& GetColor() const { return color_; }
 
 private:
 	/** @brief modelName_ や castShadow_ の変更を Object3d へ反映する */
@@ -82,6 +83,10 @@ private:
 	// Object3d へ反映済みのモデル名。プレハブ読み込み後の反映を拾うために持つ
 	std::string appliedModelName_;
 	bool appliedCastShadow_ = true;
+	// 色（RGBA）。プレハブに保存する
+	Vector4 color_{ 1.0f, 1.0f, 1.0f, 1.0f };
+	// Object3d へ反映済みの色。ありえない値から始めて、最初の反映で必ず入れる
+	Vector4 appliedColor_{ -1.0f, -1.0f, -1.0f, -1.0f };
 	// ライトの影響を受けるか。プレハブに保存する
 	bool enableLighting_ = true;
 	bool appliedEnableLighting_ = true;

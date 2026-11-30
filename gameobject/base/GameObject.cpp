@@ -565,16 +565,22 @@ GameObject* GameObject::FindInSubtree(const Guid& guid)
 
 GameObject* GameObject::GetChild(const std::string& name) const
 {
+	// 表のキーは、子を足した時点の名前。エディタで改名すると、名前とキーがずれる。
+	// 古いキーが別の子を指していても取り違えないよう、いまの名前を先に探す（NumberDisplay の桁などが、改名後も見つかるように）
+	for (const auto& [key, child] : children_)
+	{
+		if (child && child->GetName() == name)
+		{
+			return child.get();
+		}
+	}
 	auto it = children_.find(name);
 	if (it != children_.end())
 	{
 		return it->second.get();
 	}
-	else
-	{
-		KCE::Logger::Log("Warning: Child with name '" + name + "' not found.");
-		return nullptr;
-	}
+	KCE::Logger::Log("Warning: Child with name '" + name + "' not found.");
+	return nullptr;
 }
 
 void GameObject::ApplyTransformToObject3D(CameraManager* camera)

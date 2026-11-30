@@ -30,6 +30,7 @@ namespace GameObjectComponent
 		modelName_ = "cube";
 		Register("model", &modelName_);
 		Register("castShadow", &castShadow_);
+		Register("color", &color_);
 		Register("enableLighting", &enableLighting_);
 		Register("meshTextures", &meshTextures_);
 
@@ -64,6 +65,19 @@ namespace GameObjectComponent
 			{
 				ImGui::SetTooltip("読み込み済みのモデルから選ぶ。Project ウィンドウで読み込める");
 			}
+			ImGui::PopID();
+			ImGui::PopItemWidth();
+		});
+		// 色は4つの数値ではなく、色の選択で変える（反映は ApplySettings で行う）
+		OverrideDrawer("color", [this]()
+		{
+			ImGui::TableNextRow();
+			ImGui::TableSetColumnIndex(0);
+			ImGui::Text("color");
+			ImGui::TableSetColumnIndex(1);
+			ImGui::PushItemWidth(-FLT_MIN);
+			ImGui::PushID("color");
+			ImGui::ColorEdit4("##value", &color_.x);
 			ImGui::PopID();
 			ImGui::PopItemWidth();
 		});
@@ -180,10 +194,8 @@ namespace GameObjectComponent
 
 	void ModelRendererComponent::SetColor(const Vector4& color)
 	{
-		if (object3d_)
-		{
-			object3d_->SetColor(color);
-		}
+		color_ = color;
+		ApplySettings();
 	}
 
 	void ModelRendererComponent::ApplySettings()
@@ -234,6 +246,12 @@ namespace GameObjectComponent
 		{
 			object3d_->SetCastShadow(castShadow_);
 			appliedCastShadow_ = castShadow_;
+		}
+		// 色。変わったときだけ入れる
+		if (appliedColor_.x != color_.x || appliedColor_.y != color_.y || appliedColor_.z != color_.z || appliedColor_.w != color_.w)
+		{
+			object3d_->SetColor(color_);
+			appliedColor_ = color_;
 		}
 	}
 
