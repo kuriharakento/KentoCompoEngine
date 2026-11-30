@@ -143,6 +143,12 @@ public:
      */
     bool ReloadShaders(std::string& outError);
 
+    /**
+     * @brief 保存した設定（editor_settings.json）を、この項目へ戻す登録をする
+     * @details ImGui の有無に関わらず呼ぶこと。Release でも、保存した値を読み込む
+     */
+    void RegisterSettings();
+
 #ifdef USE_IMGUI
     /**
      * @brief デバッグUIを登録する

@@ -10,9 +10,9 @@
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
 #include "manager/editor/DebugUIManager.h"
+#endif
 #include "manager/editor/SettingsJson.h"
 #include "manager/editor/SettingsStore.h"
-#endif
 
 namespace KCE
 {
@@ -66,6 +66,8 @@ void LineManager::Initialize(DirectXCommon* dxCommon, CameraManager* cameraManag
 		ImGui::DragFloat("間隔", &gridSettings_.spacing, 0.1f, 0.1f, 50.0f, "%.1f");
 		ImGui::ColorEdit4("色", &gridSettings_.color.x);
 	});
+#endif
+	// 保存したグリッドの設定を戻す。ImGui の有無に関わらず登録する（Release でも読み込む）
 	SettingsStore::GetInstance()->RegisterItem(this, "grid",
 		[this]()
 		{
@@ -79,7 +81,6 @@ void LineManager::Initialize(DirectXCommon* dxCommon, CameraManager* cameraManag
 			SettingsJson::Read(json, "spacing", gridSettings_.spacing);
 			SettingsJson::Read(json, "color", gridSettings_.color);
 		});
-#endif
 }
 
 void LineManager::Clear() {

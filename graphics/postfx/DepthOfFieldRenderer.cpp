@@ -13,9 +13,9 @@
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
 #include "manager/editor/DebugUIManager.h"
+#endif
 #include "manager/editor/SettingsJson.h"
 #include "manager/editor/SettingsStore.h"
-#endif
 
 namespace KCE
 {
@@ -124,10 +124,8 @@ void DepthOfFieldRenderer::Draw(Camera* camera, RenderView* view, FrameConstantA
 	sceneColor->EndRender();
 }
 
-#ifdef USE_IMGUI
-void DepthOfFieldRenderer::RegisterDebugUI()
+void DepthOfFieldRenderer::RegisterSettings()
 {
-	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "レンダリング", "被写界深度", [this]() { DrawImGui(); });
 	SettingsStore::GetInstance()->RegisterItem(this, "depthOfField",
 		[this]()
 		{
@@ -141,6 +139,12 @@ void DepthOfFieldRenderer::RegisterDebugUI()
 			SettingsJson::Read(json, "focusRange", settings_.focusRange);
 			SettingsJson::Read(json, "maxBlurPixels", settings_.maxBlurPixels);
 		});
+}
+
+#ifdef USE_IMGUI
+void DepthOfFieldRenderer::RegisterDebugUI()
+{
+	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "レンダリング", "被写界深度", [this]() { DrawImGui(); });
 }
 
 void DepthOfFieldRenderer::DrawImGui()

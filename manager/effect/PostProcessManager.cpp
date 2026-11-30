@@ -10,9 +10,9 @@
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
 #include "manager/editor/DebugUIManager.h"
+#endif
 #include "manager/editor/SettingsJson.h"
 #include "manager/editor/SettingsStore.h"
-#endif
 
 namespace KCE
 {
@@ -666,10 +666,8 @@ bool PostProcessManager::ReloadShaders(std::string& outError)
 	return true;
 }
 
-#ifdef USE_IMGUI
-void PostProcessManager::RegisterDebugUI()
+void PostProcessManager::RegisterSettings()
 {
-	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "レンダリング", "ポストプロセス", [this]() { this->DrawImGui(); });
 	// 全エフェクトの、有効と各項目を保存する。読み込みは、キーが無い項目を既定のままにする
 	SettingsStore::GetInstance()->RegisterItem(this, "postProcess",
 		[this]()
@@ -813,6 +811,12 @@ void PostProcessManager::RegisterDebugUI()
 				crtEffect_->SetChromaticAberrationOffset(chromaOffset);
 			}
 		});
+}
+
+#ifdef USE_IMGUI
+void PostProcessManager::RegisterDebugUI()
+{
+	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "レンダリング", "ポストプロセス", [this]() { this->DrawImGui(); });
 }
 
 void PostProcessManager::DrawImGui()

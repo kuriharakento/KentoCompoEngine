@@ -10,9 +10,9 @@
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
 #include "manager/editor/DebugUIManager.h"
+#endif
 #include "manager/editor/SettingsJson.h"
 #include "manager/editor/SettingsStore.h"
-#endif
 
 namespace KCE
 {
@@ -121,10 +121,8 @@ void FxaaRenderer::Apply(RenderTexture* output, FrameConstantAllocator* allocato
 	}
 }
 
-#ifdef USE_IMGUI
-void FxaaRenderer::RegisterDebugUI()
+void FxaaRenderer::RegisterSettings()
 {
-	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "レンダリング", "アンチエイリアス", [this]() { DrawImGui(); });
 	SettingsStore::GetInstance()->RegisterItem(this, "fxaa",
 		[this]()
 		{
@@ -138,6 +136,12 @@ void FxaaRenderer::RegisterDebugUI()
 			SettingsJson::Read(json, "edgeThreshold", settings_.edgeThreshold);
 			SettingsJson::Read(json, "edgeThresholdMin", settings_.edgeThresholdMin);
 		});
+}
+
+#ifdef USE_IMGUI
+void FxaaRenderer::RegisterDebugUI()
+{
+	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "レンダリング", "アンチエイリアス", [this]() { DrawImGui(); });
 }
 
 void FxaaRenderer::DrawImGui()

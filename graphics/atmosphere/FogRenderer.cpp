@@ -12,9 +12,9 @@
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
 #include "manager/editor/DebugUIManager.h"
+#endif
 #include "manager/editor/SettingsJson.h"
 #include "manager/editor/SettingsStore.h"
-#endif
 
 namespace KCE
 {
@@ -179,10 +179,8 @@ void FogRenderer::Draw(Camera* camera, GBuffer* gBuffer, D3D12_CPU_DESCRIPTOR_HA
 	gBuffer->TransitionDepthToDepthWrite();
 }
 
-#ifdef USE_IMGUI
-void FogRenderer::RegisterDebugUI()
+void FogRenderer::RegisterSettings()
 {
-	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "レンダリング", "フォグ", [this]() { DrawImGui(); });
 	SettingsStore::GetInstance()->RegisterItem(this, "fog",
 		[this]()
 		{
@@ -200,6 +198,12 @@ void FogRenderer::RegisterDebugUI()
 			SettingsJson::Read(json, "maxOpacity", settings_.maxOpacity);
 			SettingsJson::Read(json, "skyAmount", settings_.skyAmount);
 		});
+}
+
+#ifdef USE_IMGUI
+void FogRenderer::RegisterDebugUI()
+{
+	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "レンダリング", "フォグ", [this]() { DrawImGui(); });
 }
 
 void FogRenderer::DrawImGui()

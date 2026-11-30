@@ -267,6 +267,7 @@ void Framework::Initialize()
 		blurRT_[0].get(),
 		blurRT_[1].get()
 	);
+	postProcessManager_->RegisterSettings();
 #ifdef USE_IMGUI
 	postProcessManager_->RegisterDebugUI();
 #endif
@@ -339,6 +340,7 @@ void Framework::Initialize()
 		[this](std::string& outError) { return fogRenderer_->ReloadShaders(outError); });
 	shaderHotReload->Register(beamRenderer_.get(), "Beam",
 		[this](std::string& outError) { return beamRenderer_->ReloadShaders(outError); });
+	fogRenderer_->RegisterSettings();
 #ifdef USE_IMGUI
 	fogRenderer_->RegisterDebugUI();
 	beamRenderer_->RegisterDebugUI();
@@ -365,6 +367,8 @@ void Framework::Initialize()
 			[this](std::string& outError) { return volumetricLightRenderer_->ReloadShaders(outError); });
 		shaderHotReload->Register(planarReflection_.get(), "Reflection",
 			[this](std::string& outError) { return planarReflection_->ReloadShaders(outError); });
+		fxaaRenderer_->RegisterSettings();
+		depthOfFieldRenderer_->RegisterSettings();
 #ifdef USE_IMGUI
 		fxaaRenderer_->RegisterDebugUI();
 		depthOfFieldRenderer_->RegisterDebugUI();
