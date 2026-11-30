@@ -683,7 +683,13 @@ void GameObjectEditor::DrawInspectorImGui()
 			InspectorSection("見た目");
 			{
 				// モデル（静的モデルの物だけ）。読み込み済みのモデルから選ぶ
-				if (selected_->GetObject3d())
+				// レンダラーを持つ物は、モデルとテクスチャをレンダラー側で設定する（二重にしない）
+				bool hasRenderer = false;
+				for (const std::string& compName : selected_->GetComponentTypeNames())
+				{
+					if (GameObjectComponent::ComponentFactory::GetInstance()->IsRenderer(compName)) { hasRenderer = true; break; }
+				}
+				if (!hasRenderer && selected_->GetObject3d())
 				{
 					const std::string currentModel = selected_->GetModelName();
 					if (ImGui::BeginCombo("モデル", currentModel.empty() ? "（なし）" : currentModel.c_str()))
@@ -706,7 +712,7 @@ void GameObjectEditor::DrawInspectorImGui()
 
 				// テクスチャ（メッシュごと）。読み込み済みの画像から選ぶ。キューブマップなど、2D でない物は出さない
 				Model* model = selected_->GetObject3d() ? selected_->GetObject3d()->GetModel() : nullptr;
-				if (model && model->GetMeshCount() > 0)
+				if (!hasRenderer && model && model->GetMeshCount() > 0)
 				{
 					const auto textures = TextureManager::GetInstance()->GetLoadedTextures();
 					const auto& meshTextures = selected_->GetMeshTextures();

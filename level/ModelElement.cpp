@@ -104,6 +104,13 @@ std::unique_ptr<ILevelElement> CreateDefault(const std::string& name, const Scen
 	{
 		return nullptr;
 	}
+	// 追加した GameObject は ModelRenderer を持った状態から始める（描画方式を先に決めるため、描画物より前に付ける）
+	if (auto renderer = GameObjectComponent::ComponentFactory::GetInstance()->Create("ModelRendererComponent", object))
+	{
+		object->AddComponent(std::move(renderer), "ModelRendererComponent");
+		// レンダラーが描くので、本体の立方体は隠す（GameObjectEditor で作る物と同じ。モデル・テクスチャの設定が二重にならない）
+		object->SetBodyVisible(false);
+	}
 	ApplyRenderingType(*object, RenderingType::Forward);
 	return std::make_unique<ModelElement>(name, std::string(), object);
 }
@@ -137,8 +144,8 @@ LevelElementType ModelElement::MakeType()
 {
 	LevelElementType type;
 	type.key = "models";
-	type.displayName = "モデル";
-	type.defaultName = "Model";
+	type.displayName = "GameObject";
+	type.defaultName = "GameObject";
 	type.create = &CreateFromJson;
 	type.createDefault = &CreateDefault;
 	return type;

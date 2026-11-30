@@ -488,7 +488,7 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 		ImGui::EndDisabled();
 	};
 	ImGui::SameLine();
-	if (ImGui::Button("モデルを追加"))
+	if (ImGui::Button("追加"))
 	{
 		ImGui::OpenPopup("AddModelPopup");
 	}
