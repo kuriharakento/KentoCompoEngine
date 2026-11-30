@@ -35,7 +35,6 @@ void AutoBindObjectRoles(const Sequence& sequence, BindingContext& ctx)
 		return;
 	}
 	GameObjectManager* manager = GameObjectManager::GetInstance();
-	const std::vector<GameObject*>& objects = manager->GetGameObjects();
 	for (size_t index = 0; index < sequence.GetTrackCount(); ++index)
 	{
 		const ITrack* track = sequence.GetTrack(index);
@@ -53,21 +52,10 @@ void AutoBindObjectRoles(const Sequence& sequence, BindingContext& ctx)
 		{
 			continue;
 		}
-		const auto byName = std::find_if(objects.begin(), objects.end(),
-			[&role](const GameObject* o)
-			{
-				if (!o) { return false; }
-				const std::string& n = o->GetName();
-				if (n == role) { return true; }
-				// Level の要素は "Level_ファイル名_要素名" なので、要素名でも見つかるようにする
-				const std::string suffix = "_" + role;
-				return n.rfind("Level_", 0) == 0 && n.size() > suffix.size() && n.compare(n.size() - suffix.size(), suffix.size(), suffix) == 0;
-			});
-		const auto found = byName != objects.end() ? byName : std::find_if(objects.begin(), objects.end(),
-			[&role](const GameObject* o) { return o && o->GetTag() == role; });
-		if (found != objects.end())
+		// 名前・タグで探す。"親/子" のように書けば、子も指せる
+		if (GameObject* found = manager->FindByRole(role))
 		{
-			ctx.BindGameObject(role, *found);
+			ctx.BindGameObject(role, found);
 		}
 		else
 		{
@@ -204,10 +192,16 @@ bool CutsceneManager::Play(const CutsceneRequest& request, std::string* outError
 	std::string error;
 	if (!sequence_.LoadFromFile(request.sequencePath, &error))
 	{
+		// 読めなかったときは、残していたカメラをそのままにする（演出の画面を壊さない）
 		Logger::Log("CutsceneManager: 読み込みに失敗しました: " + error + "\n", Logger::LogLevel::Error);
 		if (outError) { *outError = error; }
 		return false;
 	}
+
+	// 前の演出のカメラを残していたら、手放して再生前のカメラへ戻す（戻さないと、演出のカメラを「再生前のカメラ」と覚えてしまう）。
+	// ただし画面は、そのカメラの姿勢から続ける（再生前のカメラの位置へ飛ばさない）
+	const bool continuingFromHeldCamera = !heldPreviousCameraName_.empty();
+	ReleaseHeldCamera();
 
 	request_ = request;
 	skipped_ = false;
@@ -231,7 +225,14 @@ bool CutsceneManager::Play(const CutsceneRequest& request, std::string* outError
 	// ゲームのカメラの姿勢を覚え、カットシーン用カメラをそこから始める。
 	// シーケンスにカメラのキーが無くても、画面が飛ばないようにするため
 	previousCameraName_ = cameraManager_->GetActiveCameraName();
-	if (Camera* gameplay = GetGameplayCamera())
+	if (continuingFromHeldCamera)
+	{
+		// 残していた演出のカメラの姿勢から、そのまま続ける
+		blendFromPosition_ = cutsceneCamera_->GetTranslate();
+		blendFromRotation_ = cutsceneCamera_->GetRotateQuaternion();
+		blendFromFov_ = cutsceneCamera_->GetFovY();
+	}
+	else if (Camera* gameplay = GetGameplayCamera())
 	{
 		blendFromPosition_ = gameplay->GetTranslate();
 		blendFromRotation_ = gameplay->GetRotateQuaternion();
@@ -248,6 +249,8 @@ bool CutsceneManager::Play(const CutsceneRequest& request, std::string* outError
 	}
 
 	player_.SetSequence(&sequence_);
+	// 毎回指定する（前の再生のループ指定を引きずらない）
+	player_.SetLoop(request_.loop);
 	player_.Play();
 	state_ = State::Playing;
 	stateTime_ = 0.0f;
@@ -270,15 +273,31 @@ void CutsceneManager::Skip()
 
 void CutsceneManager::Stop()
 {
+	// 終了後も残していた演出のカメラは、ここで手放す（シーンを出るときに呼ばれる）
+	ReleaseHeldCamera();
 	if (state_ == State::Idle)
 	{
 		return;
 	}
 
-	// 演出前の状態に戻して、ブレンドせずに終わる
+	// 演出前の状態に戻して、ブレンドせずに終わる。中断なので、カメラは残さず戻す
 	player_.Stop();
 	skipped_ = true;
+	request_.holdCameraAfterFinish = false;
 	Finish();
+}
+
+void CutsceneManager::ReleaseHeldCamera()
+{
+	if (heldPreviousCameraName_.empty())
+	{
+		return;
+	}
+	if (cameraManager_)
+	{
+		cameraManager_->SetActiveCamera(heldPreviousCameraName_);
+	}
+	heldPreviousCameraName_.clear();
 }
 
 void CutsceneManager::BeginBlendOut()
@@ -290,7 +309,8 @@ void CutsceneManager::BeginBlendOut()
 	state_ = State::BlendingOut;
 	stateTime_ = 0.0f;
 
-	if (request_.blendOutTime <= 0.0f)
+	// 演出のカメラを残すときは、ゲームのカメラへ戻る動きをしない
+	if (request_.blendOutTime <= 0.0f || request_.holdCameraAfterFinish)
 	{
 		Finish();
 	}
@@ -298,7 +318,12 @@ void CutsceneManager::BeginBlendOut()
 
 void CutsceneManager::Finish()
 {
-	if (cameraManager_ && !previousCameraName_.empty())
+	if (request_.holdCameraAfterFinish)
+	{
+		// 演出のカメラを、最後の姿勢のまま残す。戻す先は覚えておき、Stop() か次の Play() で戻す
+		heldPreviousCameraName_ = previousCameraName_;
+	}
+	else if (cameraManager_ && !previousCameraName_.empty())
 	{
 		cameraManager_->SetActiveCamera(previousCameraName_);
 	}

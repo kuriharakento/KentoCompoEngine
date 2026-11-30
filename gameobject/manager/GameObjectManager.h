@@ -231,6 +231,20 @@ public:
 	GameObject* FindWithTag(const std::string& tag) const;
 
 	/**
+	 * @brief シーケンサの役の名前で GameObject を探す
+	 * @details "根/子/孫" のように「/」で区切って、子孫も指せる。先頭は、根の名前（Level の要素は
+	 *          "Level_ファイル名_要素名" の要素名でもよい）、なければタグで探す。2番目からは、子の名前で降りる
+	 * @return 見つからなければ nullptr
+	 */
+	GameObject* FindByRole(const std::string& role) const;
+
+	/**
+	 * @brief 根と、その子孫を、深さ優先で並べて返す（子は名前順）
+	 * @details シーケンサの対象の選択など、子も候補に出したいときに使う
+	 */
+	std::vector<GameObject*> GetAllObjectsWithDescendants() const;
+
+	/**
 	 * @brief 指定したタグのGameObjectをすべて検索
 	 * @param tag 検索するタグ
 	 * @return 見つかったGameObjectのリスト

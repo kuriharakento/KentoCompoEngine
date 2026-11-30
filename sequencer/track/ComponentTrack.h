@@ -1,7 +1,12 @@
 #pragma once
 
+#include <memory>
+#include <string>
+#include <vector>
+
 #include "math/Vector4.h"
 #include "sequencer/core/Curve.h"
+#include "sequencer/core/CurveChannel.h"
 #include "sequencer/core/ITrack.h"
 
 namespace KCE
@@ -10,7 +15,13 @@ class GameObject;
 class JsonEditableBase;
 namespace GameObjectComponent { class Component; }
 
-/** @brief GameObject のコンポーネント項目と有効状態をカーブで駆動する。 */
+/**
+ * @brief GameObject の1つのコンポーネントの項目と有効状態を、カーブで駆動する。
+ *
+ * @details 1本のトラックで、そのコンポーネントの項目を何個でも動かせる（項目ごとにカーブを持つ）。
+ *          数値（float・int）、Vector3、Vector4（色）、bool を動かせる。bool は 0.5 以上なら真。
+ *          タイムラインでは、項目ごとに1行ずつ並び、最後に「Enabled」の行が付く。
+ */
 class ComponentTrack : public ITrack
 {
 public:
@@ -40,30 +51,48 @@ private:
 		Float,
 		Vector3,
 		Vector4,
+		Bool,
+	};
+
+	/** @brief 動かす項目1つ分（カーブとタイムラインの行）。名前は変えないので、行の名前の文字列は動かない */
+	struct Property
+	{
+		explicit Property(std::string propertyName, ValueType propertyType);
+
+		std::string name;
+		ValueType type = ValueType::None;
+		// 型に合うカーブだけを使う（Bool は Float と同じカーブ）
+		FloatCurve floatCurve;
+		Vector3Curve vector3Curve;
+		Vector4Curve vector4Curve;
+		std::unique_ptr<ICurveChannel> channel;
+
+		// 再生前の値（保存しない）
+		nlohmann::json capturedValue;
+		// 最後に書いた値。同じ値を毎フレーム書かないために持つ（保存しない）
+		bool hasLastWritten = false;
+		nlohmann::json lastWritten;
+
+		bool HasKeys() const { return channel && !channel->IsEmpty(); }
 	};
 
 	GameObjectComponent::Component* ResolveComponent(GameObject& object, JsonEditableBase*& outEditable) const;
 	const GameObjectComponent::Component* ResolveComponent(const GameObject& object, const JsonEditableBase*& outEditable) const;
-	void UpdateValueType(const nlohmann::json& value);
+	/** @brief 値から、動かせる型を決める。動かせなければ None */
+	static ValueType DetectValueType(const nlohmann::json& value);
+	/** @brief 項目を足す。すでにあればそれを返す。型が決まらなければ nullptr */
+	Property* AddProperty(const std::string& name, ValueType type);
+	Property* FindProperty(const std::string& name);
+	void RemoveProperty(const std::string& name);
 	void ClearWriteCache();
 
 	std::string componentTypeName_;
-	std::string propertyName_;
-	ValueType valueType_ = ValueType::None;
-	FloatCurve floatCurve_;
-	Vector3Curve vector3Curve_;
-	Vector4Curve vector4Curve_;
+	std::vector<std::unique_ptr<Property>> properties_;
 	FloatCurve enabledCurve_;
-	CurveChannel<float> floatChannel_{ "Value", &floatCurve_ };
-	CurveChannel<Vector3> vector3Channel_{ "Value", &vector3Curve_ };
-	CurveChannel<Vector4> vector4Channel_{ "Value", &vector4Curve_ };
 	CurveChannel<float> enabledChannel_{ "Enabled", &enabledCurve_ };
 
 	bool hasCapturedState_ = false;
-	nlohmann::json capturedValue_;
 	bool capturedEnabled_ = true;
-	bool hasLastWrittenValue_ = false;
-	nlohmann::json lastWrittenValue_;
 	bool hasLastWrittenEnabled_ = false;
 	bool lastWrittenEnabled_ = true;
 };

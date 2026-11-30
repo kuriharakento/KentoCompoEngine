@@ -713,6 +713,78 @@ GameObject* GameObjectManager::FindWithTag(const std::string& tag) const
 	return nullptr;
 }
 
+GameObject* GameObjectManager::FindByRole(const std::string& role) const
+{
+	if (role.empty())
+	{
+		return nullptr;
+	}
+	// 「/」で区切る。先頭が根、あとは子の名前
+	std::vector<std::string> parts;
+	size_t start = 0;
+	while (true)
+	{
+		const size_t slash = role.find('/', start);
+		parts.push_back(role.substr(start, slash == std::string::npos ? std::string::npos : slash - start));
+		if (slash == std::string::npos) { break; }
+		start = slash + 1;
+	}
+
+	const std::string& head = parts.front();
+	const std::string suffix = "_" + head;
+	GameObject* current = nullptr;
+	// 名前を先に（Level の要素は要素名でも）、なければタグ
+	for (GameObject* object : gameObjects_)
+	{
+		if (!object) { continue; }
+		const std::string& n = object->GetName();
+		if (n == head ||
+			(n.rfind("Level_", 0) == 0 && n.size() > suffix.size() && n.compare(n.size() - suffix.size(), suffix.size(), suffix) == 0))
+		{
+			current = object;
+			break;
+		}
+	}
+	if (!current)
+	{
+		current = FindWithTag(head);
+	}
+	for (size_t i = 1; current && i < parts.size(); ++i)
+	{
+		current = current->FindChild(parts[i]);
+	}
+	return current;
+}
+
+namespace
+{
+void AppendWithDescendants(GameObject* object, std::vector<GameObject*>& out)
+{
+	out.push_back(object);
+	std::vector<GameObject*> children;
+	for (const auto& [key, child] : object->GetChildren())
+	{
+		if (child) { children.push_back(child.get()); }
+	}
+	// 並びが毎回変わらないよう、名前順にする
+	std::sort(children.begin(), children.end(), [](const GameObject* a, const GameObject* b) { return a->GetName() < b->GetName(); });
+	for (GameObject* child : children)
+	{
+		AppendWithDescendants(child, out);
+	}
+}
+} // namespace
+
+std::vector<GameObject*> GameObjectManager::GetAllObjectsWithDescendants() const
+{
+	std::vector<GameObject*> result;
+	for (GameObject* object : gameObjects_)
+	{
+		if (object) { AppendWithDescendants(object, result); }
+	}
+	return result;
+}
+
 std::vector<GameObject*> GameObjectManager::FindAllWithTag(const std::string& tag) const
 {
 	std::vector<GameObject*> result;

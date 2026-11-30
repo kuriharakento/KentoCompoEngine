@@ -522,6 +522,19 @@ public: // アクセッサ
 	GameObject* GetChild(const std::string& name) const;
 
 	/**
+	 * @brief 子オブジェクトの取得（見つからなくても警告を出さない）
+	 * @param name 取得する子オブジェクトの名前（いまの名前で探す）
+	 * @return 指定された名前の子オブジェクト（見つからない場合はnullptr）
+	 */
+	GameObject* FindChild(const std::string& name) const;
+
+	/**
+	 * @brief 根からこの物までの道筋（"根/子/孫"）。根なら自分の名前だけ
+	 * @details シーケンサの役など、同じ名前の子が別の親の下にある物を区別して指すのに使う
+	 */
+	std::string GetPath() const;
+
+	/**
 	 * @brief 子を親から外して、所有権を返す。
 	 * @param child 外す子（直接の子であること）
 	 * @return 外した子。直接の子でなければ nullptr

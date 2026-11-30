@@ -563,7 +563,7 @@ GameObject* GameObject::FindInSubtree(const Guid& guid)
 	return nullptr;
 }
 
-GameObject* GameObject::GetChild(const std::string& name) const
+GameObject* GameObject::FindChild(const std::string& name) const
 {
 	// 表のキーは、子を足した時点の名前。エディタで改名すると、名前とキーがずれる。
 	// 古いキーが別の子を指していても取り違えないよう、いまの名前を先に探す（NumberDisplay の桁などが、改名後も見つかるように）
@@ -575,12 +575,22 @@ GameObject* GameObject::GetChild(const std::string& name) const
 		}
 	}
 	auto it = children_.find(name);
-	if (it != children_.end())
+	return it != children_.end() ? it->second.get() : nullptr;
+}
+
+GameObject* GameObject::GetChild(const std::string& name) const
+{
+	if (GameObject* child = FindChild(name))
 	{
-		return it->second.get();
+		return child;
 	}
 	KCE::Logger::Log("Warning: Child with name '" + name + "' not found.");
 	return nullptr;
+}
+
+std::string GameObject::GetPath() const
+{
+	return parent_ ? parent_->GetPath() + "/" + name_ : name_;
 }
 
 void GameObject::ApplyTransformToObject3D(CameraManager* camera)

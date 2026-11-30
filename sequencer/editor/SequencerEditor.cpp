@@ -28,6 +28,7 @@ bool SequencerEditor::HasInstance()
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <initializer_list>
 
 #include "audio/Audio.h"
@@ -716,7 +717,7 @@ void SequencerEditor::StorePreviewBindings()
 		const GameObject* object = GameObjectManager::HasInstance() ? GameObjectManager::GetInstance()->FindByGuid(guid) : nullptr;
 		if (object)
 		{
-			objects[role] = object->GetName();
+			objects[role] = object->GetPath(); // 子は "親/子" の道筋で覚える
 		}
 	}
 
@@ -776,7 +777,6 @@ void SequencerEditor::AutoBindObjectRoles()
 	}
 	BindingContext& ctx = player_.GetBindingContext();
 	GameObjectManager* manager = GameObjectManager::GetInstance();
-	const std::vector<GameObject*>& objects = manager->GetGameObjects();
 
 	for (size_t index = 0; index < sequence_.GetTrackCount(); ++index)
 	{
@@ -801,24 +801,12 @@ void SequencerEditor::AutoBindObjectRoles()
 			continue;
 		}
 
-		// 名前を先に、なければタグ。同じ物が複数あれば、一覧で先に出てくる物
-		const auto byName = std::find_if(objects.begin(), objects.end(),
-			[&role](const GameObject* o)
-			{
-				if (!o) { return false; }
-				const std::string& n = o->GetName();
-				if (n == role) { return true; }
-				// Level の要素は "Level_ファイル名_要素名" なので、要素名でも見つかるようにする
-				const std::string suffix = "_" + role;
-				return n.rfind("Level_", 0) == 0 && n.size() > suffix.size() && n.compare(n.size() - suffix.size(), suffix.size(), suffix) == 0;
-			});
-		const auto found = byName != objects.end() ? byName : std::find_if(objects.begin(), objects.end(),
-			[&role](const GameObject* o) { return o && o->GetTag() == role; });
-		if (found != objects.end())
+		// 名前を先に、なければタグ。同じ物が複数あれば、一覧で先に出てくる物。"親/子" のように書けば、子も指せる
+		if (GameObject* found = manager->FindByRole(role))
 		{
-			autoObjectBindings_[role] = (*found)->GetGuid();
+			autoObjectBindings_[role] = found->GetGuid();
 			autoBindMissLogged_.erase(role);
-			ctx.BindGameObject(role, *found);
+			ctx.BindGameObject(role, found);
 		}
 		else
 		{
@@ -840,15 +828,12 @@ void SequencerEditor::ResolvePendingObjectBindings()
 	{
 		return;
 	}
-	const std::vector<GameObject*>& objects = GameObjectManager::GetInstance()->GetGameObjects();
 	for (auto it = pendingObjectBindings_.begin(); it != pendingObjectBindings_.end();)
 	{
-		// 同じ名前が複数あるときは、一覧で先に出てくる物にする
-		const auto found = std::find_if(objects.begin(), objects.end(),
-			[&it](const GameObject* object) { return object && object->GetName() == it->second; });
-		if (found != objects.end())
+		// 同じ名前が複数あるときは、一覧で先に出てくる物にする。"親/子" の道筋で保存してあれば、子も見つかる
+		if (GameObject* found = GameObjectManager::GetInstance()->FindByRole(it->second))
 		{
-			previewObjectBindings_[it->first] = (*found)->GetGuid();
+			previewObjectBindings_[it->first] = found->GetGuid();
 			it = pendingObjectBindings_.erase(it);
 		}
 		else
@@ -886,7 +871,9 @@ void SequencerEditor::ClearPreviewBindings()
 
 std::string SequencerEditor::MakeUniqueObjectRole(const GameObject& object) const
 {
-	const std::string base = object.GetName().empty() ? "GameObject" : object.GetName();
+	// 子は "親/子" の道筋にする。実行時にも、この名前で探して結び付く
+	const std::string path = object.GetPath();
+	const std::string base = object.GetName().empty() ? "GameObject" : path;
 	std::string role = base;
 	for (uint32_t suffix = 2;; ++suffix)
 	{
@@ -1066,7 +1053,7 @@ std::string SequencerEditor::GetTrackTargetName(const ITrack& track, bool& outAs
 		{
 			if (const GameObject* object = GameObjectManager::GetInstance()->FindByGuid(it->second))
 			{
-				return object->GetName();
+				return object->GetPath();
 			}
 		}
 		// ファイルで覚えていた名前の物が今のシーンに居ないときは、それが分かるように出す
@@ -1075,7 +1062,7 @@ std::string SequencerEditor::GetTrackTargetName(const ITrack& track, bool& outAs
 		// 手動の割り当てが無くても、名前・タグで自動的に結び付いていれば、その名前を出す
 		if (const GameObject* autoBound = player_.GetBindingContext().GetGameObject(role))
 		{
-			return autoBound->GetName();
+			return autoBound->GetPath();
 		}
 		return std::string();
 	}
@@ -1152,6 +1139,56 @@ void SequencerEditor::AssignTrackLight(size_t trackIndex, const std::string& lig
 	statusMessage_ = "「" + track->GetName() + "」のライトを「" + lightName + "」にしました";
 }
 
+/**
+ * @brief GameObject を、親の下に子が入る木で並べて、選ばせる
+ * @details 矢印で子を開閉する。名前の行を押すと、その物を選ぶ。同じ名前の物が別の親の下にあっても、並びで区別できる
+ * @param labelOf 行に出す文字
+ * @param isSelected いま選ばれている物か（行を強調する）
+ * @param onPick 行を押したときに呼ぶ
+ */
+void DrawGameObjectTree(GameObject& object,
+	const std::function<std::string(const GameObject&)>& labelOf,
+	const std::function<bool(const GameObject&)>& isSelected,
+	const std::function<void(GameObject&)>& onPick)
+{
+	// 子は並びが毎回変わらないよう、名前順にする
+	std::vector<GameObject*> children;
+	for (const auto& [key, child] : object.GetChildren())
+	{
+		if (child) { children.push_back(child.get()); }
+	}
+	std::sort(children.begin(), children.end(), [](const GameObject* a, const GameObject* b) { return a->GetName() < b->GetName(); });
+
+	ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
+	if (children.empty())
+	{
+		flags |= ImGuiTreeNodeFlags_Leaf;
+	}
+	if (isSelected(object))
+	{
+		flags |= ImGuiTreeNodeFlags_Selected;
+	}
+	// 同名オブジェクトを区別できるよう、GUID を ID に使う
+	ImGui::PushID(object.GetGuid().ToString().c_str());
+	const bool open = ImGui::TreeNodeEx(labelOf(object).c_str(), flags);
+	// 矢印ではなく名前の行を押したときだけ選ぶ
+	if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+	{
+		onPick(object);
+		ImGui::CloseCurrentPopup();
+	}
+	if (open)
+	{
+		for (GameObject* child : children)
+		{
+			DrawGameObjectTree(*child, labelOf, isSelected, onPick);
+		}
+		ImGui::TreePop();
+	}
+	ImGui::PopID();
+}
+
+
 void SequencerEditor::DrawAssignTargetPopup()
 {
 	if (openAssignPopupRequested_)
@@ -1211,16 +1248,14 @@ void SequencerEditor::DrawAssignTargetPopup()
 		}
 		if (GameObjectManager::HasInstance())
 		{
-			for (GameObject* object : GameObjectManager::GetInstance()->GetGameObjects())
+			// 子も、親の下の木で出す
+			for (GameObject* root : GameObjectManager::GetInstance()->GetGameObjects())
 			{
-				if (!object) { continue; }
-				// 同名オブジェクトを区別できるよう、GUID を ID に使う
-				ImGui::PushID(object->GetGuid().ToString().c_str());
-				if (ImGui::Selectable(object->GetName().c_str(), object->GetName() == current))
-				{
-					AssignTrackObject(trackIndex, *object);
-				}
-				ImGui::PopID();
+				if (!root) { continue; }
+				DrawGameObjectTree(*root,
+					[](const GameObject& o) { return o.GetName(); },
+					[&current](const GameObject& o) { return o.GetPath() == current; },
+					[this, trackIndex](GameObject& o) { AssignTrackObject(trackIndex, o); });
 			}
 		}
 	}
@@ -1537,13 +1572,18 @@ void SequencerEditor::DrawObjectTrackMenu(const char* typeName, const char* labe
 	}
 	if (GameObjectManager::HasInstance())
 	{
-		for (GameObject* object : GameObjectManager::GetInstance()->GetGameObjects())
+		// 子も、親の下の木で出す。もうトラックがある物には印を付ける。選ぶと新しく作らずにそのトラックへ飛ぶ
+		for (GameObject* root : GameObjectManager::GetInstance()->GetGameObjects())
 		{
-			if (!object) { continue; }
-			// 同名オブジェクトを区別できるよう、GUID を ID に使う
-			ImGui::PushID(object->GetGuid().ToString().c_str());
-			objectItem(*object, object->GetName());
-			ImGui::PopID();
+			if (!root) { continue; }
+			DrawGameObjectTree(*root,
+				[&](const GameObject& o)
+				{
+					const bool exists = onePerObject && FindObjectTrack(typeName, o) >= 0;
+					return exists ? o.GetName() + "  (トラックあり)" : o.GetName();
+				},
+				[](const GameObject&) { return false; },
+				[&](GameObject& o) { AddGameObjectTrack(typeName, o); });
 		}
 	}
 	ImGui::EndMenu();
@@ -3896,7 +3936,7 @@ void SequencerEditor::DrawPreviewObjectCombo(const std::string& role, const char
 	// ファイルで覚えていた名前の物が今のシーンに居ないときは、それが分かるように出す
 	const auto pending = pendingObjectBindings_.find(role);
 	std::string preview = "(未割り当て)";
-	if (current) { preview = current->GetName(); }
+	if (current) { preview = current->GetPath(); }
 	else if (pending != pendingObjectBindings_.end()) { preview = "(見つからない: " + pending->second + ")"; }
 
 	// 割り当ての変更は Undo で戻せるようにし、保存していない印も付ける
@@ -3918,16 +3958,14 @@ void SequencerEditor::DrawPreviewObjectCombo(const std::string& role, const char
 		}
 		if (GameObjectManager::HasInstance())
 		{
-			for (GameObject* object : GameObjectManager::GetInstance()->GetGameObjects())
+			// 子も、親の下の木で出す
+			for (GameObject* root : GameObjectManager::GetInstance()->GetGameObjects())
 			{
-				if (!object) { continue; }
-				// 同名オブジェクトを区別できるよう、GUID を ID に使う
-				ImGui::PushID(object->GetGuid().ToString().c_str());
-				if (ImGui::Selectable(object->GetName().c_str(), object == current))
-				{
-					bind(object);
-				}
-				ImGui::PopID();
+				if (!root) { continue; }
+				DrawGameObjectTree(*root,
+					[](const GameObject& o) { return o.GetName(); },
+					[current](const GameObject& o) { return &o == current; },
+					[&bind](GameObject& o) { bind(&o); });
 			}
 		}
 		ImGui::EndCombo();
@@ -4612,6 +4650,7 @@ void SequencerEditor::CopySelectedKeys()
 		entry.trackIndex = item.trackIndex;
 		entry.channelIndex = item.channelIndex;
 		entry.trackType = sequence_.GetTrack(static_cast<size_t>(item.trackIndex))->GetTypeName();
+		entry.bindingRole = sequence_.GetTrack(static_cast<size_t>(item.trackIndex))->GetBindingRole();
 		entry.channelName = channel->GetName();
 		entry.offset = channel->GetKeyTime(static_cast<size_t>(item.keyIndex));
 		entry.key = std::move(keyJson);
@@ -4648,20 +4687,44 @@ void SequencerEditor::PasteKeysAt(float baseTime)
 		return;
 	}
 
-	// 貼り付け先は、コピー元と同じ番号・同じ種類のトラックの同じチャンネル。トラックを消したり並べ替えたりしていたら貼らない
-	const auto findChannel = [this](const ClipboardKey& entry) -> ICurveChannel*
+	// 貼り付け先は、同じ種類で同じ役のトラックの、同じ名前のチャンネル。
+	// 別のシーケンスへも貼れるよう、番号ではなく役で探す。役が合うトラックが無ければ、コピー元と同じ番号のトラックを見る。
+	// 同じ役・同じ種類のトラックが複数あるとき（同じ物の別のコンポーネントなど）は、同じ名前のチャンネルを持つ最初のトラック
+	struct PasteTarget
 	{
-		if (entry.trackIndex < 0 || static_cast<size_t>(entry.trackIndex) >= sequence_.GetTrackCount())
+		int trackIndex = -1;
+		ICurveChannel* channel = nullptr;
+	};
+	const auto findTarget = [this](const ClipboardKey& entry) -> PasteTarget
+	{
+		const auto channelOf = [&entry](ITrack* track) -> ICurveChannel*
 		{
+			if (!track || entry.trackType != track->GetTypeName()) { return nullptr; }
+			if (entry.channelIndex < 0) { return nullptr; }
+			ICurveChannel* channel = track->GetChannel(static_cast<size_t>(entry.channelIndex));
+			if (channel && entry.channelName == channel->GetName()) { return channel; }
+			// 項目の数が違うトラック（Component トラックなど）は、チャンネルの番号がずれるので、名前でも探す
+			for (size_t index = 0; index < track->GetChannelCount(); ++index)
+			{
+				ICurveChannel* candidate = track->GetChannel(index);
+				if (candidate && entry.channelName == candidate->GetName()) { return candidate; }
+			}
 			return nullptr;
-		}
-		ITrack* track = sequence_.GetTrack(static_cast<size_t>(entry.trackIndex));
-		if (!track || entry.trackType != track->GetTypeName())
+		};
+		if (!entry.bindingRole.empty())
 		{
-			return nullptr;
+			for (size_t index = 0; index < sequence_.GetTrackCount(); ++index)
+			{
+				ITrack* track = sequence_.GetTrack(index);
+				if (!track || track->GetBindingRole() != entry.bindingRole) { continue; }
+				if (ICurveChannel* channel = channelOf(track)) { return { static_cast<int>(index), channel }; }
+			}
 		}
-		ICurveChannel* channel = entry.channelIndex >= 0 ? track->GetChannel(static_cast<size_t>(entry.channelIndex)) : nullptr;
-		return channel && entry.channelName == channel->GetName() ? channel : nullptr;
+		if (entry.trackIndex >= 0 && static_cast<size_t>(entry.trackIndex) < sequence_.GetTrackCount())
+		{
+			if (ICurveChannel* channel = channelOf(sequence_.GetTrack(static_cast<size_t>(entry.trackIndex)))) { return { entry.trackIndex, channel }; }
+		}
+		return {};
 	};
 
 	CommandHistory* history = CommandHistory::GetInstance();
@@ -4670,23 +4733,22 @@ void SequencerEditor::PasteKeysAt(float baseTime)
 	std::vector<int> pastedTracks;
 	for (const ClipboardKey& entry : clipboard_)
 	{
-		if (std::find(pastedTracks.begin(), pastedTracks.end(), entry.trackIndex) != pastedTracks.end() || !findChannel(entry))
+		const PasteTarget target = findTarget(entry);
+		if (target.trackIndex < 0 || std::find(pastedTracks.begin(), pastedTracks.end(), target.trackIndex) != pastedTracks.end())
 		{
 			continue;
 		}
-		pastedTracks.push_back(entry.trackIndex);
-		ExecuteTrackEdit(sequence_, static_cast<size_t>(entry.trackIndex), "Paste Keys", [&]()
+		pastedTracks.push_back(target.trackIndex);
+		ExecuteTrackEdit(sequence_, static_cast<size_t>(target.trackIndex), "Paste Keys", [&]()
 		{
 			for (const ClipboardKey& other : clipboard_)
 			{
-				if (other.trackIndex != entry.trackIndex)
+				const PasteTarget otherTarget = findTarget(other);
+				if (otherTarget.trackIndex != target.trackIndex || !otherTarget.channel)
 				{
 					continue;
 				}
-				if (ICurveChannel* channel = findChannel(other))
-				{
-					channel->PasteKey(baseTime + other.offset, other.key);
-				}
+				otherTarget.channel->PasteKey(baseTime + other.offset, other.key);
 			}
 		});
 	}
@@ -4698,23 +4760,30 @@ void SequencerEditor::PasteKeysAt(float baseTime)
 	size_t pastedCount = 0;
 	for (const ClipboardKey& entry : clipboard_)
 	{
-		ICurveChannel* channel = findChannel(entry);
-		const int keyIndex = channel ? channel->FindKeyAt(baseTime + entry.offset, kPastedKeyTolerance) : -1;
+		const PasteTarget target = findTarget(entry);
+		const int keyIndex = target.channel ? target.channel->FindKeyAt(baseTime + entry.offset, kPastedKeyTolerance) : -1;
 		if (keyIndex < 0)
 		{
 			continue;
 		}
+		// チャンネルの番号は、トラックの中での位置から求める
+		int channelIndex = -1;
+		ITrack* targetTrack = sequence_.GetTrack(static_cast<size_t>(target.trackIndex));
+		for (size_t index = 0; targetTrack && index < targetTrack->GetChannelCount(); ++index)
+		{
+			if (targetTrack->GetChannel(index) == target.channel) { channelIndex = static_cast<int>(index); break; }
+		}
 		SelectionItem item;
 		item.kind = SelectionKind::SequenceKey;
-		item.trackIndex = entry.trackIndex;
-		item.channelIndex = entry.channelIndex;
+		item.trackIndex = target.trackIndex;
+		item.channelIndex = channelIndex;
 		item.keyIndex = keyIndex;
 		selection->AddToSelection(item);
 		++pastedCount;
 	}
 	statusMessage_ = pastedCount > 0
 		? std::to_string(pastedCount) + " 個のキーを貼り付けました"
-		: std::string("貼り付け先のトラックが見つかりません（コピー元と同じトラックにだけ貼れます）");
+		: std::string("貼り付け先のトラックが見つかりません（同じ役で同じ種類のトラックにだけ貼れます）");
 	player_.EvaluateCurrentTime();
 }
 

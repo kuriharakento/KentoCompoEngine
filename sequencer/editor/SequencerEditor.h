@@ -490,6 +490,7 @@ private:
 		int trackIndex = -1;
 		int channelIndex = -1;
 		std::string trackType;	 //!< 貼り付け先が同じ種類のトラックかを確かめるため
+		std::string bindingRole; //!< 貼り付け先を、同じ役のトラックから探すため（別のシーケンスへも貼れるように）
 		std::string channelName; //!< 貼り付け先が同じチャンネルかを確かめるため
 		float offset = 0.0f;	 //!< コピーしたキーのうち一番早いものからの時間差（秒）
 		nlohmann::json key;		 //!< ICurveChannel::CopyKey() の中身

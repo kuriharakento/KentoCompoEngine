@@ -60,6 +60,21 @@ private:
 	CurveChannel<Vector3> scaleChannel_{ "Scale", &scaleCurve_, Vector3{ 1.0f, 1.0f, 1.0f } };
 	CurveChannel<Vector4> colorChannel_{ "Color", &colorCurve_, Vector4{ 1.0f, 1.0f, 1.0f, 1.0f } };
 
+	/** @brief 最後に書いた値を忘れる。次の Evaluate で、値が同じでも必ず書き直す */
+	void ClearWriteCache();
+
+	// --- 最後に書いた値 ---
+	// Evaluate は、値が前回と変わったときだけ書く。キーの最後より後ろなど、値が動かない間は書かないので、
+	// 同じ持ち主に付けた Bobbing などが、位置を足しても上書きされない
+	bool hasWrittenPosition_ = false;
+	Vector3 writtenPosition_{};
+	bool hasWrittenRotation_ = false;
+	Vector3 writtenRotation_{};
+	bool hasWrittenScale_ = false;
+	Vector3 writtenScale_{};
+	bool hasWrittenColor_ = false;
+	Vector4 writtenColor_{};
+
 	// --- 状態の退避 ---
 	bool hasCapturedState_ = false;
 	Vector3 capturedPosition_{};

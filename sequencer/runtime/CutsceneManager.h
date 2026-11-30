@@ -52,6 +52,16 @@ struct CutsceneRequest
 	// 演出のカメラからゲームのカメラへ戻る時間（秒）。0 で即座に戻る
 	float blendOutTime = 0.5f;
 
+	// 終わってもゲームのカメラへ戻さず、演出のカメラ（最後の姿勢）のまま残すか。
+	// リザルトのように、演出の画面のまま見せ続けたいときに真にする。
+	// 残したカメラは、Stop() か次の Play() で、再生前のカメラへ戻す（シーンを出るときに Stop() を呼ぶこと）
+	bool holdCameraAfterFinish = false;
+
+	// 最後まで再生したら、また頭から繰り返すか。待機中の動きなど、終わらない演出に使う。
+	// 繰り返している間は onFinished が呼ばれない。Stop() で止めたときに、skipped=真で呼ばれる。
+	// 直前の演出が holdCameraAfterFinish で終わっていれば、そのカメラの姿勢から続ける
+	bool loop = false;
+
 	// 再生中はゲームの操作を止めるか
 	bool lockInput = true;
 	// スキップできるか（Esc / Enter / ゲームパッドの START）
@@ -177,6 +187,8 @@ private:
 	CutsceneManager(const CutsceneManager&) = delete;
 	CutsceneManager& operator=(const CutsceneManager&) = delete;
 
+	/** @brief 終了後も残していた演出のカメラを手放し、再生前のカメラへ戻す。残していなければ何もしない */
+	void ReleaseHeldCamera();
 	/** @brief ゲームのカメラへ戻る段階に入る */
 	void BeginBlendOut();
 	/** @brief 後片付けをして終了を通知する */
@@ -187,6 +199,8 @@ private:
 	CameraManager* cameraManager_ = nullptr;
 	Camera* cutsceneCamera_ = nullptr;
 	std::string previousCameraName_;
+	// 終了後も演出のカメラを残しているとき、戻す先のカメラの名前。残していなければ空
+	std::string heldPreviousCameraName_;
 
 	Sequence sequence_;
 	SequencePlayer player_;

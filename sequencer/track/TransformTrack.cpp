@@ -5,6 +5,15 @@
 
 namespace KCE
 {
+namespace
+{
+/** @brief 2つのベクトルが、完全に同じ値か。前回書いた値と同じなら、書き直さないために使う */
+bool SameVector(const Vector3& a, const Vector3& b)
+{
+	return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+} // namespace
+
 TransformTrack::TransformTrack()
 {
 	SetName("Transform Track");
@@ -32,27 +41,62 @@ void TransformTrack::Evaluate(float time, const BindingContext& ctx)
 	}
 
 	// キーを持たないチャンネルには触れない（位置だけ動かすトラックでスケールを壊さないため）
-	// 原点が設定されていれば（カットシーンを現在地で再生する場合）、その位置と向きへ移す
+	// 原点が設定されていれば（カットシーンを現在地で再生する場合）、その位置と向きへ移す。
+	// 値が前回と変わったときだけ書く。毎フレーム書くと、キーの最後より後ろでも、同じ持ち主に付けた
+	// Bobbing などの動きを、毎フレーム上書きして消してしまう
 	if (!positionCurve_.IsEmpty())
 	{
-		object->SetPosition(ctx.ApplyOriginToPoint(positionCurve_.Evaluate(time)));
+		const Vector3 position = ctx.ApplyOriginToPoint(positionCurve_.Evaluate(time));
+		if (!hasWrittenPosition_ || !SameVector(position, writtenPosition_))
+		{
+			object->SetPosition(position);
+			writtenPosition_ = position;
+			hasWrittenPosition_ = true;
+		}
 	}
 	if (!rotationCurve_.IsEmpty())
 	{
-		object->SetRotation(ctx.ApplyOriginToRotation(rotationCurve_.Evaluate(time).Normalized()).ToEuler());
+		const Vector3 rotation = ctx.ApplyOriginToRotation(rotationCurve_.Evaluate(time).Normalized()).ToEuler();
+		if (!hasWrittenRotation_ || !SameVector(rotation, writtenRotation_))
+		{
+			object->SetRotation(rotation);
+			writtenRotation_ = rotation;
+			hasWrittenRotation_ = true;
+		}
 	}
 	if (!scaleCurve_.IsEmpty())
 	{
-		object->SetScale(scaleCurve_.Evaluate(time));
+		const Vector3 scale = scaleCurve_.Evaluate(time);
+		if (!hasWrittenScale_ || !SameVector(scale, writtenScale_))
+		{
+			object->SetScale(scale);
+			writtenScale_ = scale;
+			hasWrittenScale_ = true;
+		}
 	}
 	if (!colorCurve_.IsEmpty())
 	{
-		object->SetColor(colorCurve_.Evaluate(time));
+		const Vector4 color = colorCurve_.Evaluate(time);
+		if (!hasWrittenColor_ || color.x != writtenColor_.x || color.y != writtenColor_.y || color.z != writtenColor_.z || color.w != writtenColor_.w)
+		{
+			object->SetColor(color);
+			writtenColor_ = color;
+			hasWrittenColor_ = true;
+		}
 	}
+}
+
+void TransformTrack::ClearWriteCache()
+{
+	hasWrittenPosition_ = false;
+	hasWrittenRotation_ = false;
+	hasWrittenScale_ = false;
+	hasWrittenColor_ = false;
 }
 
 void TransformTrack::CaptureState(const BindingContext& ctx)
 {
+	ClearWriteCache();
 	const GameObject* object = ctx.GetGameObject(GetBindingRole());
 	if (!object)
 	{
@@ -69,6 +113,7 @@ void TransformTrack::CaptureState(const BindingContext& ctx)
 
 void TransformTrack::RestoreState(const BindingContext& ctx)
 {
+	ClearWriteCache();
 	if (!hasCapturedState_)
 	{
 		return;
@@ -136,6 +181,7 @@ nlohmann::json TransformTrack::Serialize() const
 
 bool TransformTrack::Deserialize(const nlohmann::json& json)
 {
+	ClearWriteCache();
 	if (!json.is_object())
 	{
 		return false;
