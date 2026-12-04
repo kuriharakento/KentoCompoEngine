@@ -113,6 +113,16 @@ private:
 	std::array<char, 128> elementFilter_{};
 	// 読み込みに失敗した理由。次に読み込むまで出しておく
 	std::string loadError_;
+	// 「保存していない変更」表示用。IsDirty は Level 全体を Serialize するので、操作が終わったときだけ調べて結果を持っておく
+	std::string dirtyCheckStage_;
+	bool cachedDirty_ = false;
+	bool dirtyCheckRequested_ = true;
+	bool wasAnyItemActive_ = false;
+	bool wasGizmoUsing_ = false;
+	size_t lastUndoCount_ = 0;
+	// 「ファイルから読み込む」の一覧。ヘッダを開いたときと、作成・保存したときだけ読み直す
+	std::vector<std::string> stageFiles_;
+	bool stageFilesStale_ = true;
 	// 名前を変えている要素と、入力欄・エラー
 	std::string renameTarget_;
 	std::array<char, 128> renameBuffer_{};

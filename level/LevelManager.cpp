@@ -16,8 +16,10 @@
 #ifdef USE_IMGUI
 #include "base/PathManager.h"
 #include "editor/SceneGizmo.h"
+#include "editor/command/CommandHistory.h"
 #include "editor/SelectionContext.h"
 #include "externals/imgui/imgui.h"
+#include "ImGuizmo/ImGuizmo.h"
 #endif
 
 namespace KCE
@@ -356,10 +358,20 @@ void LevelManager::DrawStagePickerImGui()
 	}
 
 	// フォルダの中の Level を選んで読み込む
-	if (ImGui::CollapsingHeader("ファイルから読み込む"))
+	const bool fileHeaderOpen = ImGui::CollapsingHeader("ファイルから読み込む");
+	if (ImGui::IsItemToggledOpen())
 	{
+		stageFilesStale_ = true;
+	}
+	if (fileHeaderOpen)
+	{
+		if (stageFilesStale_)
+		{
+			stageFiles_ = ListStageFiles();
+			stageFilesStale_ = false;
+		}
 		ImGui::BeginChild("StageFiles", ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * 6.0f), true);
-		const std::vector<std::string> files = ListStageFiles();
+		const std::vector<std::string>& files = stageFiles_;
 		if (files.empty())
 		{
 			ImGui::TextDisabled("Resources/json/level に Level のファイルがない。");
@@ -399,6 +411,7 @@ void LevelManager::DrawStagePickerImGui()
 		}
 		else if (Load(name))
 		{
+			stageFilesStale_ = true;
 			selectedStageName_ = name;
 			newStageName_.fill('\0');
 			loadError_.clear();
@@ -416,7 +429,24 @@ void LevelManager::DrawStagePickerImGui()
 
 void LevelManager::DrawStageBodyImGui(Level& stage)
 {
-	if (stage.IsDirty())
+	// IsDirty は全要素を Serialize して比べるので重い。毎フレームではなく、操作が終わったときだけ調べる
+	const bool anyItemActive = ImGui::IsAnyItemActive();
+	const bool gizmoUsing = ImGuizmo::IsUsing();
+	const size_t undoCount = CommandHistory::GetInstance()->GetUndoCount();
+	if ((wasAnyItemActive_ && !anyItemActive) || (wasGizmoUsing_ && !gizmoUsing) || undoCount != lastUndoCount_)
+	{
+		dirtyCheckRequested_ = true;
+	}
+	wasAnyItemActive_ = anyItemActive;
+	wasGizmoUsing_ = gizmoUsing;
+	lastUndoCount_ = undoCount;
+	if (dirtyCheckStage_ != stage.GetName() || dirtyCheckRequested_)
+	{
+		dirtyCheckStage_ = stage.GetName();
+		cachedDirty_ = stage.IsDirty();
+		dirtyCheckRequested_ = false;
+	}
+	if (cachedDirty_)
 	{
 		ImGui::TextDisabled("保存していない変更があります");
 	}
@@ -428,6 +458,8 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 	if (ImGui::Button("保存"))
 	{
 		stage.Save();
+		dirtyCheckRequested_ = true;
+		stageFilesStale_ = true;
 	}
 
 	// 追加のメニュー。ボタンからも、一覧の空いている所の右クリックからも開く
@@ -447,6 +479,7 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 			{
 				auto element = type.createDefault(MakeUniqueName(stage, type.defaultName.empty() ? type.key : type.defaultName), context_);
 				stage.Add(element);
+				dirtyCheckRequested_ = true;
 			}
 		}
 		ImGui::Separator();
@@ -463,6 +496,7 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 					{
 						std::unique_ptr<ILevelElement> element = std::move(model);
 						stage.Add(element);
+				dirtyCheckRequested_ = true;
 					}
 				}
 			}
@@ -480,6 +514,7 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 					{
 						std::unique_ptr<ILevelElement> element = std::move(model);
 						stage.Add(element);
+				dirtyCheckRequested_ = true;
 					}
 				}
 			}
@@ -545,10 +580,12 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 	if (!removeName.empty())
 	{
 		stage.Remove(removeName);
+		dirtyCheckRequested_ = true;
 	}
 	if (!duplicateName.empty())
 	{
 		DuplicateElement(stage, duplicateName);
+		dirtyCheckRequested_ = true;
 	}
 	ImGui::EndChild();
 
@@ -570,6 +607,7 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 		{
 			if (stage.Rename(renameTarget_, renameBuffer_.data()))
 			{
+				dirtyCheckRequested_ = true;
 				ImGui::CloseCurrentPopup();
 			}
 			else
