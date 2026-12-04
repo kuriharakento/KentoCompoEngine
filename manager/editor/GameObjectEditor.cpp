@@ -450,7 +450,12 @@ GameObject* GameObjectEditor::CreateFromPrefabFile(const std::string& file, Game
 	GameObject* created = nullptr;
 	if (!parent)
 	{
-		created = GameObjectManager::GetInstance()->Instantiate(file);
+		// Instantiate は渡した Transform で上書きするので、保存されたrootのTransformを保つため Adopt を使う
+		if (auto loaded = GameObjectManager::GetInstance()->LoadPrefab(file))
+		{
+			loaded->UpdateWorldMatrix();
+			created = GameObjectManager::GetInstance()->Adopt(std::move(loaded));
+		}
 	}
 	else if (auto loaded = GameObjectManager::GetInstance()->LoadPrefab(file))
 	{
