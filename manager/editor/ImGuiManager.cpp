@@ -172,6 +172,12 @@ void ImGuiManager::Initialize([[maybe_unused]] WinApp* winApp, [[maybe_unused]] 
 	// 窓をゲームのウィンドウの外へ出せるようにする（マルチビューポート）。
 	// ImGui の座標はスクリーン座標になるので、クライアント座標が要る所はメインビューポートの位置を引くこと
 	io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+	// 外に出した窓をゲームのウィンドウの子にしない。子のままだと、ゲームのウィンドウの最小化で一緒に隠れる
+	io.ConfigViewportsNoDefaultParent = true;
+	// 親が無いと後ろに隠れた窓を探しにくいので、外に出した窓ごとにタスクバーへアイコンを出す
+	io.ConfigViewportsNoTaskBarIcon = false;
+	// 外に出した窓にOSのタイトルバー・枠を付ける。最大化や画面端へのスナップ（Win+←/→）が使える
+	io.ConfigViewportsNoDecoration = false;
 	// 外に出した窓はOSのウィンドウになる。角の丸みと半透明の背景が残ると、四隅が抜けて見えるので消す
 	ImGuiStyle& viewportStyle = ImGui::GetStyle();
 	viewportStyle.WindowRounding = 0.0f;
