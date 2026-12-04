@@ -10,6 +10,7 @@
 #include <memory>
 #include <vector>
 #include <string>
+#include <d3d12.h>
 #include "math/Vector3.h"
 #include "time/Timer.h"
 
@@ -19,6 +20,7 @@ class ParticleEmitter;
 class CameraManager;
 class DirectXCommon;
 class SrvManager;
+class ParticleManager;
 struct Transform;
 
 /**
@@ -59,8 +61,9 @@ public:
 
 	/**
 	 * @brief 描画
+	 * @param viewConstants 描画中のビューのビュー定数。持ち主の ParticleManager::Draw が用意する
 	 */
-	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager);
+	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants);
 
 	//===== エミッター管理 =====//
 	
@@ -68,6 +71,12 @@ public:
 	 * @brief エミッターを追加
 	 */
 	void AddEmitter(std::unique_ptr<ParticleEmitter> emitter);
+
+	/**
+	 * @brief 持ち主の ParticleManager を決める。今のエミッタと、後から足すエミッタの全部に伝える
+	 * @param owner 持ち主（所有しない）。ParticleManager に入れたときに自動で設定される
+	 */
+	void SetOwner(ParticleManager* owner);
 
 	/**
 	 * @brief エミッターを削除
@@ -203,6 +212,8 @@ public:
 private:
 	std::string name_;
 	std::vector<std::unique_ptr<ParticleEmitter>> emitters_;
+	// 持ち主（所有しない）。nullptr ならエミッタはグローバルの方を使う
+	ParticleManager* owner_ = nullptr;
 	Vector3 position_ = {};
 	bool isPlaying_ = false;
 	bool isAutoRemove_ = true;

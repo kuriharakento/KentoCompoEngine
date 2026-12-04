@@ -2,6 +2,7 @@
 #include "effects/particle/ParticleEffect.h"
 #include "effects/particle/ParticleEmitter.h"
 #include "effects/particle/ParticleManager.h"
+#include "effects/particle/editor/ParticlePreview.h"
 #include "base/PathManager.h"
 #include "effects/particle/diagnostics/ParticleDiagnostics.h"
 #include "effects/particle/renderer/SpriteRenderer.h"
@@ -51,6 +52,8 @@ namespace KCE
 
 namespace
 {
+	constexpr const char* kEditorWindowTitle = "パーティクルエディター###Particle Editor";
+
 	// デバッグ表示用のサイズ定数
 	constexpr float kAxisSize = 0.5f;
 	constexpr float kMarkerSize = 0.3f;
@@ -83,21 +86,35 @@ ParticleEditor::~ParticleEditor()
 	// 現在編集中のエフェクトをマネージャーから削除
 	if (currentEffect_)
 	{
-		ParticleManager::GetInstance()->RemoveEffect(currentEffect_);
+		particles_->RemoveEffect(currentEffect_);
+		currentEffect_ = nullptr;
 	}
+	// 箱ごと片付ける（エフェクトは GPU の完了を待って壊れる）
+	preview_.reset();
 }
 
-void ParticleEditor::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager, PostProcessManager* postProcessManager)
+void ParticleEditor::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager, PostProcessManager* postProcessManager,
+	ISubViewProvider* subViewProvider)
 {
 	dxCommon_ = dxCommon;
 	srvManager_ = srvManager;
 	postProcessManager_ = postProcessManager;
 
+	// プレビューを作れるなら、編集中のエフェクトはゲームと混ぜずにそちらへ入れる
+	particles_ = ParticleManager::GetInstance();
+	if (subViewProvider)
+	{
+		preview_ = std::make_unique<ParticlePreview>();
+		preview_->Initialize(dxCommon, srvManager, subViewProvider);
+		particles_ = preview_->GetParticleManager();
+	}
+
 	// 初期エフェクトを作成
 	NewEffect();
 
 #ifdef USE_IMGUI
-	DebugUIManager::GetInstance()->RegisterWindow(this, "パーティクルエディター###Particle Editor", [this]() { this->DrawImGui(); }, EditorDock::Right);
+	// 最初は閉じておく。「表示」メニューから開く
+	DebugUIManager::GetInstance()->RegisterWindow(this, kEditorWindowTitle, [this]() { this->DrawImGui(); }, EditorDock::Right, false);
 #endif
 }
 
@@ -207,10 +224,45 @@ void ParticleEditor::DrawImGui()
 #endif
 }
 
+void ParticleEditor::SetVisible(bool visible)
+{
+	DebugUIManager::GetInstance()->SetWindowVisible(kEditorWindowTitle, visible);
+}
+
 void ParticleEditor::Update(CameraManager* camera)
 {
 	(void)camera;
+
+	// 窓の開け閉め（「表示」メニューや×ボタン）に合わせ、プレビュー窓も一緒に開け閉めする
+	const bool open = DebugUIManager::GetInstance()->IsWindowVisible(kEditorWindowTitle);
+	if (open != isVisible_)
+	{
+		isVisible_ = open;
+		// 開いたときはプレビューも開く（プレビューだけ×で閉じるのは自由）
+		if (open && preview_)
+		{
+			preview_->SetVisible(true);
+		}
+	}
+	// 閉じている間は何もしない（プレビューの中身も止まったまま）。
+	// プレビューは毎フレーム閉じておく。前回の窓の状態（imgui.ini）が起動後に読まれて開いてしまうことがあるため
+	if (!isVisible_)
+	{
+		if (preview_)
+		{
+			preview_->SetVisible(false);
+		}
+		return;
+	}
+
 	float dt = TimeManager::GetInstance().GetGameContext().deltaTime;
+	if (preview_)
+	{
+		// プレビューの箱はゲームの時間と別に進むので、ループ再生などもエディタの時計に合わせる
+		preview_->Update();
+		TimeManager& time = TimeManager::GetInstance();
+		dt = time.GetRealDeltaTime(time.EditorClock());
+	}
 
 	// ループプレビュー：一定間隔で全エミッターを再スタート（一時停止中は進めず、再生速度に合わせる）
 	if (previewLooping_ && currentEffect_ && !currentEffect_->IsPaused())
@@ -260,6 +312,9 @@ void ParticleEditor::Update(CameraManager* camera)
 		previewSourceId_ = 0;
 		previewTargetTime_ = 0.0f;
 	}
+
+	// エミッタの向きなどの線。プレビューがあればそちらにだけ描く
+	DrawDebug();
 }
 
 void ParticleEditor::DrawDebug()
@@ -267,7 +322,7 @@ void ParticleEditor::DrawDebug()
 #ifdef USE_IMGUI
 	if (!isVisible_ || !showDebug_ || !currentEffect_) return;
 
-	auto* lineManager = LineManager::GetInstance();
+	LineManager* lineManager = preview_ ? preview_->GetLineManager() : LineManager::GetInstance();
 	if (!lineManager) return;
 
 	// トレイルプレビュー用のダミーターゲット位置を可視化（マゼンタ色の軸とマーカー）
@@ -490,10 +545,10 @@ void ParticleEditor::NewEffect()
 	// 既存のエフェクトを削除
 	if (currentEffect_)
 	{
-		ParticleManager::GetInstance()->RemoveEffect(currentEffect_);
+		particles_->RemoveEffect(currentEffect_);
 		// エディタは同一エフェクトを使い回さないため、プールに退避したまま
 		// GPUディスクリプタ/バッファを保持し続けないよう即座に解放する。
-		ParticleManager::GetInstance()->PurgeEffectPools();
+		particles_->PurgeEffectPools();
 		currentEffect_ = nullptr;
 	}
 
@@ -507,7 +562,7 @@ void ParticleEditor::NewEffect()
 
 	// マネージャーに登録してポインタを保持
 	currentEffect_ = effect.get();
-	ParticleManager::GetInstance()->AddEffect(std::move(effect));
+	particles_->AddEffect(std::move(effect));
 
 	// 選択状態とパスをリセット
 	selectedEmitterIndex_ = -1;
@@ -556,10 +611,10 @@ bool ParticleEditor::LoadEffect(const std::string& path)
 		// 既存のエフェクトを削除
 		if (currentEffect_)
 		{
-			ParticleManager::GetInstance()->RemoveEffect(currentEffect_);
+			particles_->RemoveEffect(currentEffect_);
 			// エディタは同一エフェクトを使い回さないため、プールに退避したまま
 			// GPUディスクリプタ/バッファを保持し続けないよう即座に解放する。
-			ParticleManager::GetInstance()->PurgeEffectPools();
+			particles_->PurgeEffectPools();
 		}
 
 		// エディタ用なので自動削除しない
@@ -570,7 +625,7 @@ bool ParticleEditor::LoadEffect(const std::string& path)
 
 		// マネージャーに登録してポインタを保持
 		currentEffect_ = effect.get();
-		ParticleManager::GetInstance()->AddEffect(std::move(effect));
+		particles_->AddEffect(std::move(effect));
 		selectedEmitterIndex_ = -1;
 		selectedModule_ = nullptr;
 		inspectorTarget_ = InspectorTarget::Effect;

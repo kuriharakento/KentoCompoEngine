@@ -116,7 +116,7 @@ public:
 	 * @param dxCommon DirectXCommonポインタ
 	 * @param srvManager SrvManagerポインタ
 	 */
-	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager) override;
+	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants) override;
 	void SetGPURibbonMode(bool enable, ID3D12Resource* vertexBuffer, ID3D12Resource* drawArguments, uint32_t maxVertices) override;
 
 	/**

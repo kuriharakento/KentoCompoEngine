@@ -97,6 +97,19 @@ public:
 };
 
 /**
+ * @brief 背景色で塗って、ビューに指定した ParticleManager のパーティクルだけを描くパス
+ * @details パーティクルエディタのプレビュー用（RenderView::SetParticleSource）。
+ *          カメラはビューのカメラを使う（CameraManager のアクティブカメラではない）。
+ *          シーンカラーと深度は、この後の SceneColorResolvePass で読める状態に戻す。
+ */
+class ParticlePreviewPass : public IRenderPass
+{
+public:
+	const char* GetName() const override { return "ParticlePreview"; }
+	void Execute(const RenderPassContext& ctx) override;
+};
+
+/**
  * @brief 3D 空間の文字を描くパス
  * @details 半透明の後、ビームの前。物の奥には隠れ、文字どうしは深度を書かずに重ねる。
  */
@@ -287,4 +300,10 @@ void BuildStandardRenderPipeline(RenderPipeline& pipeline);
  * @param pipeline 組み立て先のパイプライン。既存のパスは破棄される
  */
 void BuildSceneOnlyRenderPipeline(RenderPipeline& pipeline);
+
+/**
+ * @brief パーティクルだけを描くビュー（RenderView::SetParticleSource）用のパイプラインを組み立てる
+ * @param pipeline 組み立て先のパイプライン。既存のパスは破棄される
+ */
+void BuildParticlePreviewRenderPipeline(RenderPipeline& pipeline);
 } // namespace KCE

@@ -1,4 +1,5 @@
 #include "ParticleManager.h"
+#include <cassert>
 #include "ParticleEffect.h"
 #include "base/DirectXCommon.h"
 #include "manager/system/SrvManager.h"
@@ -25,6 +26,7 @@
 namespace KCE
 {
 
+ParticleManager::ParticleManager() = default;
 ParticleManager::~ParticleManager() = default;
 
 ParticleManager* ParticleManager::GetInstance()
@@ -38,8 +40,17 @@ void ParticleManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager
 	dxCommon_ = dxCommon;
 	srvManager_ = srvManager;
 
+	if (!IsGlobal())
+	{
+		// PSO は同じものでよいので作り直さずに借りる。デバッグ窓はグローバルの方の1つだけ
+		pipeline_ = GetInstance()->GetPipelineManager();
+		assert(pipeline_ && "グローバルの ParticleManager を先に Initialize すること");
+		return;
+	}
+
 	pipelineManager_ = std::make_unique<ParticlePipelineManager>();
 	pipelineManager_->Initialize(dxCommon_);
+	pipeline_ = pipelineManager_.get();
 
 #ifdef USE_IMGUI
 	DebugUIManager::GetInstance()->RegisterWindow(this, "パーティクル###Particle Manager", [this]() { this->DrawImGui(); }, EditorDock::Right);
@@ -48,6 +59,10 @@ void ParticleManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager
 
 void ParticleManager::Finalize()
 {
+	if (!IsGlobal())
+	{
+		HandOverToGlobal();
+	}
 #ifdef USE_IMGUI
 	if (DebugUIManager::HasInstance())
 	{
@@ -55,20 +70,68 @@ void ParticleManager::Finalize()
 	}
 #endif
 	effects_.clear();
+	pendingEffects_.clear();
 	effectPools_.clear();
 	rendererTrashBin_.clear();
 	simulatorTrashBin_.clear();
 	effectTrashBin_.clear();
 	emitters_.clear();
 	effectDefinitions_.clear();
+	pipeline_ = nullptr;
 	pipelineManager_.reset();
+}
+
+void ParticleManager::HandOverToGlobal()
+{
+	ParticleManager* global = GetInstance();
+	const uint64_t fence = dxCommon_ ? dxCommon_->GetNextFenceValue() : 0;
+	for (auto& effect : effects_)
+	{
+		global->effectTrashBin_.push_back({ fence, std::move(effect) });
+	}
+	for (auto& effect : pendingEffects_)
+	{
+		global->effectTrashBin_.push_back({ fence, std::move(effect) });
+	}
+	pendingEffects_.clear();
+	for (auto& [name, pool] : effectPools_)
+	{
+		for (auto& effect : pool)
+		{
+			global->effectTrashBin_.push_back({ fence, std::move(effect) });
+		}
+	}
+	for (auto& retired : rendererTrashBin_) { global->rendererTrashBin_.push_back(std::move(retired)); }
+	for (auto& retired : simulatorTrashBin_) { global->simulatorTrashBin_.push_back(std::move(retired)); }
+	for (auto& retired : effectTrashBin_) { global->effectTrashBin_.push_back(std::move(retired)); }
+	effects_.clear();
+	effectPools_.clear();
+	rendererTrashBin_.clear();
+	simulatorTrashBin_.clear();
+	effectTrashBin_.clear();
 }
 
 void ParticleManager::Update(CameraManager* camera)
 {
-	auto* diag = ParticleDiagnostics::GetInstance();
-	diag->EndFrameCounters();
-	diag->BeginFrameCounters();
+	const float deltaTime = TimeManager::GetInstance().GetGameContext().deltaTime;
+	const float unscaledDeltaTime = TimeManager::GetInstance().GetGameContext().realDeltaTime;
+	UpdateImpl(camera, deltaTime, unscaledDeltaTime);
+}
+
+void ParticleManager::Update(CameraManager* camera, float deltaTime)
+{
+	UpdateImpl(camera, deltaTime, deltaTime);
+}
+
+void ParticleManager::UpdateImpl(CameraManager* camera, float deltaTime, float unscaledDeltaTime)
+{
+	// 診断のフレームの区切りは1回だけ。別に作った方の数は、グローバルの方の同じフレームに足される
+	if (IsGlobal())
+	{
+		auto* diag = ParticleDiagnostics::GetInstance();
+		diag->EndFrameCounters();
+		diag->BeginFrameCounters();
+	}
 
 	ParticleScopeTimer timer(ParticleProfileScope::ManagerUpdate);
 
@@ -80,10 +143,9 @@ void ParticleManager::Update(CameraManager* camera)
 	std::erase_if(simulatorTrashBin_, [completedFence](const RetiredSimulator& retired) { return retired.fenceValue <= completedFence; });
 	std::erase_if(effectTrashBin_, [completedFence](const RetiredEffect& retired) { return retired.fenceValue <= completedFence; });
 
-	float deltaTime = TimeManager::GetInstance().GetGameContext().deltaTime;
-	float unscaledDeltaTime = TimeManager::GetInstance().GetGameContext().realDeltaTime;
-
 	// エフェクトの更新（再生中 or 残存パーティクルがある間は継続）
+	// この間に足されたエフェクト（サブエミッタの子など）は pendingEffects_ に待たせる
+	isUpdatingEffects_ = true;
 	for (auto& effect : effects_)
 	{
 		if (effect->IsPlaying() || !effect->IsFinished())
@@ -98,9 +160,28 @@ void ParticleManager::Update(CameraManager* camera)
 	{
 		emitter->Update(deltaTime, camera);
 	}
+	isUpdatingEffects_ = false;
+
+	// 更新中に足されたものを加える。このフレームの更新は済んでいないので、次のフレームから動く
+	for (auto& effect : pendingEffects_)
+	{
+		effects_.push_back(std::move(effect));
+	}
+	pendingEffects_.clear();
 
 	// 終了したエフェクトを削除
 	RemoveFinishedEffects();
+}
+
+void ParticleManager::AdoptEffect(std::unique_ptr<ParticleEffect> effect)
+{
+	effect->SetOwner(this);
+	if (isUpdatingEffects_)
+	{
+		pendingEffects_.push_back(std::move(effect));
+		return;
+	}
+	effects_.push_back(std::move(effect));
 }
 
 void ParticleManager::Draw(const Camera* camera, FrameConstantAllocator* allocator)
@@ -120,23 +201,24 @@ void ParticleManager::Draw(const Camera* camera, FrameConstantAllocator* allocat
 	cameraRotation.m[3][2] = 0.0f;
 	// 板ポリの表面（-Z向き）をカメラへ向ける
 	constants->billboard = MakeRotateYMatrix(std::numbers::pi_v<float>) * cameraRotation;
-	viewConstantsAddress_ = allocation.gpuAddress;
+	// ここで作ったビュー定数は、描く間だけ引数でレンダラーへ渡す。メンバに置くと、別に作った ParticleManager の
+	// レンダラーがグローバルの方の値を読んでしまうため
+	const D3D12_GPU_VIRTUAL_ADDRESS viewConstants = allocation.gpuAddress;
 
-	dxCommon_->GetCommandList()->SetGraphicsRootSignature(pipelineManager_->GetRootSignature());
+	dxCommon_->GetCommandList()->SetGraphicsRootSignature(pipeline_->GetRootSignature());
 	dxCommon_->GetCommandList()->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	
 	// エフェクトの描画
 	for (auto& effect : effects_)
 	{
-		effect->Draw(dxCommon_, srvManager_);
+		effect->Draw(dxCommon_, srvManager_, viewConstants);
 	}
 
 	// 直接追加されたエミッターの描画（後方互換）
 	for (auto& emitter : emitters_)
 	{
-		emitter->Draw(dxCommon_, srvManager_);
+		emitter->Draw(dxCommon_, srvManager_, viewConstants);
 	}
-	viewConstantsAddress_ = 0;
 }
 
 void ParticleManager::DrawImGui()
@@ -284,7 +366,7 @@ ParticleEffect* ParticleManager::Load(const std::string& name, const std::string
 	effect->SetAutoRemove(false); 
 
 	ParticleEffect* ptr = effect.get();
-	effects_.push_back(std::move(effect));
+	AdoptEffect(std::move(effect));
 	return ptr;
 }
 
@@ -303,7 +385,7 @@ ParticleEffect* ParticleManager::CreateEmpty(const std::string& name)
 	effect->SetAutoRemove(false);
 
 	ParticleEffect* ptr = effect.get();
-	effects_.push_back(std::move(effect));
+	AdoptEffect(std::move(effect));
 	return ptr;
 }
 
@@ -341,7 +423,7 @@ ParticleEffect* ParticleManager::Play(const std::string& effectName, const Vecto
 		effect->Play();
 
 		ParticleEffect* ptr = effect.get();
-		effects_.push_back(std::move(effect));
+		AdoptEffect(std::move(effect));
 		return ptr;
 	}
 
@@ -358,7 +440,7 @@ ParticleEffect* ParticleManager::Play(const std::string& effectName, const Vecto
 		effect->Play();
 
 		ParticleEffect* ptr = effect.get();
-		effects_.push_back(std::move(effect));
+		AdoptEffect(std::move(effect));
 		return ptr;
 	}
 
@@ -380,7 +462,7 @@ ParticleEffect* ParticleManager::Play(const std::string& effectName, Transform* 
 		effect->Play();
 
 		ParticleEffect* ptr = effect.get();
-		effects_.push_back(std::move(effect));
+		AdoptEffect(std::move(effect));
 		return ptr;
 	}
 
@@ -397,7 +479,7 @@ ParticleEffect* ParticleManager::Play(const std::string& effectName, Transform* 
 		effect->Play();
 
 		ParticleEffect* ptr = effect.get();
-		effects_.push_back(std::move(effect));
+		AdoptEffect(std::move(effect));
 		return ptr;
 	}
 
@@ -425,7 +507,7 @@ void ParticleManager::Warmup(const std::string& effectName, size_t count)
 
 void ParticleManager::AddEffect(std::unique_ptr<ParticleEffect> effect)
 {
-	effects_.push_back(std::move(effect));
+	AdoptEffect(std::move(effect));
 }
 
 ParticleEffect* ParticleManager::GetEffect(const std::string& name)
@@ -442,6 +524,7 @@ ParticleEffect* ParticleManager::GetEffect(const std::string& name)
 
 void ParticleManager::AddEmitter(std::unique_ptr<ParticleEmitter> emitter)
 {
+	emitter->SetOwner(this);
 	emitters_.push_back(std::move(emitter));
 }
 
@@ -468,6 +551,7 @@ void ParticleManager::StopAll()
 void ParticleManager::Clear()
 {
 	effects_.clear();
+	pendingEffects_.clear();
 	effectPools_.clear();
 	emitters_.clear();
 }

@@ -437,6 +437,8 @@ void Framework::Initialize()
 	// シャドウマップは本編と共有するため含めない。
 	subViewPipeline_ = std::make_unique<RenderPipeline>();
 	BuildSceneOnlyRenderPipeline(*subViewPipeline_);
+	particlePreviewPipeline_ = std::make_unique<RenderPipeline>();
+	BuildParticlePreviewRenderPipeline(*particlePreviewPipeline_);
 
 	// カメラプレビュー窓（サブビューの作成元が用意できてから登録する）
 	cameraPreviewEditor_ = std::make_unique<CameraPreviewEditor>();
@@ -447,6 +449,12 @@ void Framework::Initialize()
 	DebugCamera* previewDebugCamera = nullptr;
 #endif
 	cameraPreviewEditor_->Initialize(this, cameraManager_.get(), previewDebugCamera);
+
+#ifdef USE_IMGUI
+	// パーティクルエディタ。自分の箱とプレビュー用のビューを持つ（最初は閉じている）
+	particleEditor_ = std::make_unique<ParticleEditor>();
+	particleEditor_->Initialize(dxCommon_.get(), srvManager_.get(), postProcessManager_.get(), this);
+#endif
 
 	// 本編のパイプラインからサブビューの描画を呼べるようにする
 	if (auto* subViewPass = dynamic_cast<SubViewRenderPass*>(renderPipeline_->FindPass("SubViews")))
@@ -525,6 +533,8 @@ void Framework::Finalize()
 	debugCamera_.reset();
 #endif
 	spriteAnimationEditor_.reset();
+	// 箱とビューを返すので、ParticleManager・LineManager の Finalize より前に壊す
+	particleEditor_.reset();
 	if (cameraPreviewEditor_)
 	{
 		cameraPreviewEditor_->Finalize();
@@ -587,6 +597,7 @@ void Framework::Finalize()
 	// パスは各マネージャーを参照するだけで所有しないため、解放順は問わない
 	renderPipeline_.reset();
 	subViewPipeline_.reset();
+	particlePreviewPipeline_.reset();
 	renderProfiler_.reset();
 	// 反射のサブビューは自分が持っているので、ビューを消す前に畳む
 	if (planarReflection_)
@@ -663,6 +674,11 @@ void Framework::Update()
 
 	// カメラの更新
 	cameraManager_->Update();
+
+	if (particleEditor_)
+	{
+		particleEditor_->Update(cameraManager_.get());
+	}
 
 	// オーディオの更新
 	Audio::GetInstance()->Update();
@@ -820,6 +836,17 @@ void Framework::RenderSubView(RenderView* view)
 		// サブビュー専用のカメラは CameraManager::Update() の対象外なので、
 		// 行列がこのフレームの値になるようここで更新する。
 		camera->Update();
+	}
+
+	// パーティクルだけを描くビューは、シーンを通さずにそのビューのカメラで描く。
+	// アクティブカメラもレイヤーも差し替えないので、ゲームのロジックには影響しない
+	if (view->GetParticleSource())
+	{
+		if (particlePreviewPipeline_)
+		{
+			particlePreviewPipeline_->Execute(MakeRenderPassContext(view, nullptr));
+		}
+		return;
 	}
 
 	// 描画の間だけアクティブカメラと描画対象レイヤーを差し替える

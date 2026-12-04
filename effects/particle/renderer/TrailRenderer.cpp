@@ -786,7 +786,7 @@ void TrailRenderer::InterpolateSegments(
 	}
 }
 
-void TrailRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager)
+void TrailRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants)
 {
 	if (!srvManager || !srvManager->IsAllocated(textureIndex_)) return;
 	ParticleScopeTimer timer(ParticleProfileScope::RendererDrawRecordingPerCall);
@@ -829,7 +829,6 @@ void TrailRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager)
 
 	// ビュープロジェクション行列 (Slot 0)
 	// 描画中のビューの定数（先頭がViewProjection）を優先し、サブビューでも正しい位置に描く
-	const D3D12_GPU_VIRTUAL_ADDRESS viewConstants = ParticleManager::GetInstance()->GetViewConstantsAddress();
 	commandList->SetGraphicsRootConstantBufferView(0, viewConstants != 0 ? viewConstants : viewProjResource_->GetGPUVirtualAddress());
 
 	// マテリアル (Slot 1)

@@ -151,8 +151,11 @@ private:
 
 private:    // シングルトンインスタンス
 	static std::unique_ptr<LineManager> instance_;
-	friend std::unique_ptr<LineManager> std::make_unique<LineManager>();
+
+public:
+	// グローバル以外に、プレビュー窓など別の描画先ごとに持てる。その場合は設定ページを持たない
 	LineManager() = default;                                 // コンストラクタ
+private:
 	LineManager(const LineManager&) = delete;                // コピーコンストラクタ
 	LineManager& operator=(const LineManager&) = delete;     // コピー代入禁止
 

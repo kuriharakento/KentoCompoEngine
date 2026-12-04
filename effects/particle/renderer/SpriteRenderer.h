@@ -51,7 +51,7 @@ public:
 	 * @param dxCommon DirectXCommonポインタ
 	 * @param srvManager SrvManagerポインタ
 	 */
-	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager) override;
+	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants) override;
 
 	/**
 	 * @brief レンダラータイプを取得

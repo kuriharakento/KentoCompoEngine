@@ -25,6 +25,7 @@
 #include "graphics/2d/TextOverlay.h"
 #include "editor/CameraPreviewEditor.h"
 #include "editor/SpriteAnimationEditor.h"
+#include "effects/particle/editor/ParticleEditor.h"
 #include "graphics/text/Text3DRenderer.h"
 #include "graphics/3d/Object3dCommon.h"
 // shadow
@@ -278,6 +279,8 @@ protected: // メンバ変数
 	std::unique_ptr<SpriteAnimationEditor> spriteAnimationEditor_;
 	// カメラの映像を見るプレビュー窓。サブビューを持つので、Framework の破棄より前に畳む
 	std::unique_ptr<CameraPreviewEditor> cameraPreviewEditor_;
+	// パーティクルエディタ。どのシーンからでも「表示」メニューで開ける。プレビューはシーンと別のビューに描く
+	std::unique_ptr<ParticleEditor> particleEditor_;
 	// 3D 空間の文字。文字列はシーンが持ち、名前で登録する
 	std::unique_ptr<Text3DRenderer> text3DRenderer_;
 	// Level に置いた 2D スプライトの置き場
@@ -331,6 +334,8 @@ protected: // メンバ変数
 	std::unique_ptr<RenderPipeline> renderPipeline_;
 	// サブビュー用の、シーンだけを描くパイプライン
 	std::unique_ptr<RenderPipeline> subViewPipeline_;
+	// パーティクルだけを描くサブビュー（パーティクルエディタのプレビュー）用のパイプライン
+	std::unique_ptr<RenderPipeline> particlePreviewPipeline_;
 	// パスごとの GPU 時間とドローコール数の計測
 	std::unique_ptr<RenderProfiler> renderProfiler_;
 	// 毎フレーム描くサブビュー（所有しない）

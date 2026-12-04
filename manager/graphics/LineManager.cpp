@@ -58,6 +58,12 @@ void LineManager::Initialize(DirectXCommon* dxCommon, CameraManager* cameraManag
 	line_ = std::make_unique<Line>();
 	line_->Initialize(lineCommon_.get());
 
+	// 設定ページと保存はグローバルの1つだけが持つ。プレビュー用などの別インスタンスはここまで
+	if (this != instance_.get())
+	{
+		return;
+	}
+
 #ifdef USE_IMGUI
 	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "シーン", "グリッド", [this]()
 	{
@@ -96,7 +102,13 @@ void LineManager::Finalize()
 		DebugUIManager::GetInstance()->Unregister(this);
 	}
 #endif
-	// リソースを解放
+	// リソースを解放。グローバル以外は自分の持ち物だけ放す（持ち主が unique_ptr で消す）
+	if (this != instance_.get())
+	{
+		line_.reset();
+		lineCommon_.reset();
+		return;
+	}
 	instance_.reset();
 }
 

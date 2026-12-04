@@ -20,6 +20,9 @@ class DirectXCommon;
 class SrvManager;
 class CameraManager;
 class PostProcessManager;
+class ParticleManager;
+class ParticlePreview;
+class ISubViewProvider;
 
 /**
  * @brief パーティクルエディタ
@@ -38,8 +41,11 @@ public:
 	 * @param dxCommon DirectXCommonポインタ
 	 * @param srvManager SrvManagerポインタ
 	 * @param postProcessManager PostProcessManagerポインタ（Emissive有効化時に選択的ブルームを自動有効化するために使用。nullptr可）
+	 * @param subViewProvider サブビューの作成元。渡すと、編集中のエフェクトはゲームと別の箱に入り、
+	 *                        「パーティクルプレビュー」窓にだけ映る。nullptr ならこれまで通りゲームのシーンに出す
 	 */
-	void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager, PostProcessManager* postProcessManager = nullptr);
+	void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager, PostProcessManager* postProcessManager = nullptr,
+		ISubViewProvider* subViewProvider = nullptr);
 
 	/**
 	 * @brief 更新（ImGui描画）
@@ -58,7 +64,7 @@ public:
 	 * @brief エディタの表示状態を設定
 	 * @param visible 表示する場合true
 	 */
-	void SetVisible(bool visible) { isVisible_ = visible; }
+	void SetVisible(bool visible);
 	
 	/**
 	 * @brief エディタの表示状態を取得
@@ -69,7 +75,7 @@ public:
 	/**
 	 * @brief エディタの表示/非表示を切り替え
 	 */
-	void ToggleVisible() { isVisible_ = !isVisible_; }
+	void ToggleVisible() { SetVisible(!isVisible_); }
 
 	/**
 	 * @brief 天球（Skydome）の色を取得する
@@ -211,6 +217,11 @@ private:
 
 private:
 	ParticleEffect* currentEffect_ = nullptr;
+
+	// 編集中のエフェクトを入れる箱。プレビューがあればその箱、無ければグローバルの方
+	ParticleManager* particles_ = nullptr;
+	// ゲームと別に再生して映すプレビュー（subViewProvider を渡したときだけ）
+	std::unique_ptr<ParticlePreview> preview_;
 
 	DirectXCommon* dxCommon_ = nullptr;
 	SrvManager* srvManager_ = nullptr;

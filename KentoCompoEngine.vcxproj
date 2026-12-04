@@ -31,6 +31,7 @@
     </ClCompile>
     <ClCompile Include="camerawork\follow\FollowCamera.cpp" />
     <ClCompile Include="camerawork\orbit\OrbitCameraWork.cpp" />
+    <ClCompile Include="camerawork\editor\EditorOrbitCamera.cpp" />
     <ClCompile Include="camerawork\spline\Spline.cpp" />
     <ClCompile Include="camerawork\spline\SplineCamera.cpp" />
     <ClCompile Include="camerawork\spline\SplineData.cpp" />
@@ -46,6 +47,7 @@
     <ClCompile Include="ecs\system\Object3dSystem.cpp" />
     <ClCompile Include="ecs\system\SystemManager.cpp" />
     <ClCompile Include="effects\particle\editor\ParticleEditor.cpp" />
+    <ClCompile Include="effects\particle\editor\ParticlePreview.cpp" />
     <ClCompile Include="effects\particle\gpu\GPUParticlePipeline.cpp" />
     <ClCompile Include="effects\particle\gpu\GPUSimulator.cpp" />
     <ClCompile Include="effects\particle\diagnostics\ParticleDiagnostics.cpp" />
@@ -230,6 +232,7 @@
     </ClInclude>
     <ClInclude Include="camerawork\follow\FollowCamera.h" />
     <ClInclude Include="camerawork\orbit\OrbitCameraWork.h" />
+    <ClInclude Include="camerawork\editor\EditorOrbitCamera.h" />
     <ClInclude Include="camerawork\spline\Spline.h" />
     <ClInclude Include="camerawork\spline\SplineCamera.h" />
     <ClInclude Include="camerawork\spline\SplineData.h" />
@@ -263,6 +266,7 @@
     <ClInclude Include="ecs\system\SystemManager.h" />
     <ClInclude Include="effects\particle\dynamic\DynamicInput.h" />
     <ClInclude Include="effects\particle\editor\ParticleEditor.h" />
+    <ClInclude Include="effects\particle\editor\ParticlePreview.h" />
     <ClInclude Include="effects\particle\gpu\GPUParticlePipeline.h" />
     <ClInclude Include="effects\particle\gpu\GPUSimulator.h" />
     <ClInclude Include="effects\particle\diagnostics\ParticleDiagnostics.h" />

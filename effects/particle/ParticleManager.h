@@ -28,15 +28,39 @@ class FrameConstantAllocator;
  * @brief パーティクルマネージャー
  * 
  * エミッターとエフェクトの両方を管理する
+ *
+ * @details ゲームで使うのは GetInstance() のグローバルな1つ。
+ *          パーティクルエディタのように、ゲームと混ぜずに別に再生したい所は new で別に作れる。
+ *          別に作ったものは、パイプライン（PSO）をグローバルの方から借り、
+ *          デバッグ窓の登録と診断の毎フレームの集計はしない（グローバルの方だけが行う）。
+ *          借りるため、グローバルの方より先に Finalize すること。
  */
 class ParticleManager
 {
 public:
+	/** @brief ゲームで使うグローバルな1つを返す */
 	static ParticleManager* GetInstance();
 
+	ParticleManager();
+	~ParticleManager();
+	ParticleManager(const ParticleManager&) = delete;
+	ParticleManager& operator=(const ParticleManager&) = delete;
+
+	/**
+	 * @brief 初期化
+	 * @details グローバルの方はパイプラインを作る。別に作った方はグローバルの方のものを借りるので、
+	 *          グローバルの方を先に Initialize しておくこと
+	 */
 	void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager);
 	void Finalize();
 	void Update(CameraManager* camera);
+
+	/**
+	 * @brief 時間を外から渡して更新する（エディタのプレビューなど、ゲームの時間と別に進めたいとき）
+	 * @param camera カメラ（トレイルの向きなどに使う）
+	 * @param deltaTime 進める秒数。エフェクトの時間の種類（DeltaTime / RealDeltaTime）に関係なくこれで進める
+	 */
+	void Update(CameraManager* camera, float deltaTime);
 
 	/**
 	 * @brief 描画（ビューごとに呼ばれる）
@@ -44,9 +68,6 @@ public:
 	 * @param allocator ビュー定数を確保するフレーム定数アロケータ
 	 */
 	void Draw(const Camera* camera, FrameConstantAllocator* allocator);
-
-	/** 現在描画中のビューのビュー定数（ParticleViewConstants）。Draw中のみ有効 */
-	D3D12_GPU_VIRTUAL_ADDRESS GetViewConstantsAddress() const { return viewConstantsAddress_; }
 
 	/**
 	 * @brief ImGuiでデバッグ情報を表示
@@ -177,7 +198,10 @@ public:
 
 	DirectXCommon* GetDxCommon() const { return dxCommon_; }
 	SrvManager* GetSrvManager() const { return srvManager_; }
-	ParticlePipelineManager* GetPipelineManager() const { return pipelineManager_.get(); }
+	ParticlePipelineManager* GetPipelineManager() const { return pipeline_; }
+
+	/** @brief GetInstance() のグローバルな1つか */
+	bool IsGlobal() const { return this == GetInstance(); }
 
 	/**
 	 * @brief 登録エフェクト数を取得
@@ -200,12 +224,19 @@ public:
 	bool RemoveEffect(const std::string& name);
 
 private:
-	ParticleManager() = default;
-	~ParticleManager();
-	ParticleManager(const ParticleManager&) = delete;
-	ParticleManager& operator=(const ParticleManager&) = delete;
-
 	void RemoveFinishedEffects();
+	/**
+	 * @brief エフェクトを持ち主として受け取る
+	 * @details 更新中（サブエミッタが子を出したときなど）は effects_ を回している最中なので、
+	 *          すぐには足さず、更新が終わってからまとめて足す。回している配列に足すと、配列が伸びたときに壊れるため
+	 */
+	void AdoptEffect(std::unique_ptr<ParticleEffect> effect);
+	/**
+	 * @brief 持っているエフェクトと遅延破棄待ちを、グローバルの方のゴミ箱へ移す（別に作った方の Finalize 用）
+	 * @details このフレームの GPU がまだ使っているかもしれないので、すぐには壊さずフェンスを待たせる
+	 */
+	void HandOverToGlobal();
+	void UpdateImpl(CameraManager* camera, float deltaTime, float unscaledDeltaTime);
 
 private:
 	// エフェクト定義（名前 → JSONパス）
@@ -213,6 +244,10 @@ private:
 
 	// アクティブなエフェクト
 	std::vector<std::unique_ptr<ParticleEffect>> effects_;
+	// 更新中に足されたエフェクト。更新の終わりに effects_ へ移す
+	std::vector<std::unique_ptr<ParticleEffect>> pendingEffects_;
+	// effects_ を回して更新している最中か
+	bool isUpdatingEffects_ = false;
 
 	// 非アクティブなエフェクトプール（名前 → プールリスト）
 	std::unordered_map<std::string, std::vector<std::unique_ptr<ParticleEffect>>> effectPools_;
@@ -228,9 +263,11 @@ private:
 	// 直接追加されたエミッター（後方互換用）
 	std::vector<std::unique_ptr<ParticleEmitter>> emitters_;
 
+	// グローバルの方だけが持つ。別に作った方は空
 	std::unique_ptr<ParticlePipelineManager> pipelineManager_;
+	// 使うパイプライン。グローバルの方は自分の pipelineManager_、別に作った方はグローバルの方のもの（所有しない）
+	ParticlePipelineManager* pipeline_ = nullptr;
 	DirectXCommon* dxCommon_ = nullptr;
 	SrvManager* srvManager_ = nullptr;
-	D3D12_GPU_VIRTUAL_ADDRESS viewConstantsAddress_ = 0;
 };
 } // namespace KCE

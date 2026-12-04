@@ -46,8 +46,9 @@ public:
 	 * @brief 描画
 	 * @param dxCommon DirectXCommonポインタ
 	 * @param srvManager SrvManagerポインタ
+	 * @param viewConstants 描画中のビューのビュー定数（ParticleViewConstants）。描く ParticleManager が用意する
 	 */
-	virtual void Draw(DirectXCommon* dxCommon, SrvManager* srvManager) = 0;
+	virtual void Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants) = 0;
 
 	/**
 	 * @brief レンダラータイプを取得

@@ -550,6 +550,47 @@ void BeamPass::Execute(const RenderPassContext& ctx)
 		ctx.frameConstantAllocator);
 }
 
+void ParticlePreviewPass::Execute(const RenderPassContext& ctx)
+{
+	if (!ctx.view || !ctx.view->IsValid() || !ctx.dxCommon)
+	{
+		return;
+	}
+	ParticleManager* particles = ctx.view->GetParticleSource();
+	Camera* camera = ctx.view->GetCamera();
+
+	auto* commandList = ctx.dxCommon->GetCommandList();
+	RenderTexture* sceneColor = ctx.view->GetSceneColor();
+	GBuffer* gBuffer = ctx.view->GetGBuffer();
+
+	// 描画先にしてビューポートを合わせる。深度は G-Buffer のものを、書ける状態にして使う
+	sceneColor->BeginRender();
+	gBuffer->TransitionDepthToDepthWrite();
+	const auto rtv = sceneColor->GetRTVHandle();
+	const auto dsv = gBuffer->GetDSVHandle();
+	commandList->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+
+	// シーンは描かないので、背景色で塗るだけ
+	commandList->ClearRenderTargetView(rtv, ctx.view->GetBackgroundColor(), 0, nullptr);
+	commandList->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+
+	// このビュー専用のライン（グリッドやエミッタの向きなど）。不透明なので半透明のパーティクルより先に描く
+	if (LineManager* lines = ctx.view->GetDebugLineSource())
+	{
+		lines->SetFrameConstantAllocator(ctx.frameConstantAllocator);
+		lines->RenderLines();
+		commandList->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+	}
+
+	if (!particles || !camera || !particles->GetPipelineManager())
+	{
+		return;
+	}
+	// 発光バッファは持たないので、1枚にだけ書く PSO にする（本編の半透明パスが毎回設定し直す）
+	particles->GetPipelineManager()->SetSelectiveBloomOutputEnabled(false);
+	particles->Draw(camera, ctx.frameConstantAllocator);
+}
+
 void SceneColorResolvePass::Execute(const RenderPassContext& ctx)
 {
 	if (!ctx.view || !ctx.view->IsValid())
@@ -735,6 +776,13 @@ void BuildSceneOnlyRenderPipeline(RenderPipeline& pipeline)
 	// モニターや床の反射にも文字が映るように、サブビューでも描く
 	pipeline.AddPass(std::make_unique<Text3DPass>());
 	pipeline.AddPass(std::make_unique<BeamPass>());
+	pipeline.AddPass(std::make_unique<SceneColorResolvePass>());
+}
+
+void BuildParticlePreviewRenderPipeline(RenderPipeline& pipeline)
+{
+	pipeline.Clear();
+	pipeline.AddPass(std::make_unique<ParticlePreviewPass>());
 	pipeline.AddPass(std::make_unique<SceneColorResolvePass>());
 }
 } // namespace KCE

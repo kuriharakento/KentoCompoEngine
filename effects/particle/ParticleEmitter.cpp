@@ -69,7 +69,12 @@ void ParticleEmitter::Update(float deltaTime, CameraManager* camera)
 	}
 }
 
-void ParticleEmitter::Draw(DirectXCommon* dxCommon, SrvManager* srvManager)
+ParticleManager* ParticleEmitter::GetOwner() const
+{
+	return owner_ ? owner_ : ParticleManager::GetInstance();
+}
+
+void ParticleEmitter::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants)
 {
 	if (renderer_)
 	{
@@ -89,7 +94,7 @@ void ParticleEmitter::Draw(DirectXCommon* dxCommon, SrvManager* srvManager)
 			renderer_->SetGPUMode(false, 0, 0);
 			renderer_->SetGPURibbonMode(false, nullptr, nullptr, 0);
 		}
-		renderer_->Draw(dxCommon, srvManager);
+		renderer_->Draw(dxCommon, srvManager, viewConstants);
 	}
 }
 
@@ -804,7 +809,8 @@ void ParticleEmitter::RemoveDeadParticles()
 
 	if (subEmitter)
 	{
-		auto* manager = ParticleManager::GetInstance();
+		// 子は親と同じ箱に出す。エディタの箱のエフェクトの子がゲームに出ないように
+		auto* manager = GetOwner();
 		for (const auto& particle : particles_)
 		{
 			if (!particle.IsAlive())

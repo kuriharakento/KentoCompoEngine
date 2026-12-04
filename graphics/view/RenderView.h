@@ -13,6 +13,8 @@ namespace KCE
 class Camera;
 class DirectXCommon;
 class GBuffer;
+class ParticleManager;
+class LineManager;
 class RenderTexture;
 class SrvManager;
 
@@ -204,6 +206,23 @@ public:
 	RenderTexture* GetDisplayTexture() const;
 
 	/**
+	 * @brief シーンを描かず、指定した ParticleManager のパーティクルだけを描くビューにする（パーティクルエディタのプレビュー用）
+	 * @details 設定すると、G-Buffer・ライティング・シーンの物・GameObject・線は通らず、
+	 *          背景色で塗ってからこのマネージャーのパーティクルだけを、このビューのカメラで描く。
+	 *          ゲームのパーティクル（グローバルの方）も描かない。
+	 * @param particles 描くマネージャー（所有しない）。nullptr で普通のビューに戻る
+	 */
+	void SetParticleSource(ParticleManager* particles) { particleSource_ = particles; }
+	ParticleManager* GetParticleSource() const { return particleSource_; }
+	// パーティクルプレビュー用: ここに渡したラインを、パーティクルより先に描く（シーンのラインとは別）
+	void SetDebugLineSource(LineManager* lines) { debugLineSource_ = lines; }
+	LineManager* GetDebugLineSource() const { return debugLineSource_; }
+
+	/** @brief パーティクルだけを描くビューの背景色（HDR のシーンカラーにそのまま入る） */
+	void SetBackgroundColor(float r, float g, float b) { backgroundColor_[0] = r; backgroundColor_[1] = g; backgroundColor_[2] = b; }
+	const float* GetBackgroundColor() const { return backgroundColor_; }
+
+	/**
 	 * @brief 描画に使える状態か
 	 * @return 初期化済みなら真
 	 */
@@ -242,6 +261,11 @@ private:
 	bool hasRendered_ = false;
 	// 省くパス（RenderViewPass のビットの集まり）
 	uint32_t disabledPasses_ = 0;
+	// パーティクルだけを描くときの描画元（所有しない）。nullptr なら普通にシーンを描く
+	ParticleManager* particleSource_ = nullptr;
+	LineManager* debugLineSource_ = nullptr;
+	// パーティクルだけを描くときの背景色（RGBA）
+	float backgroundColor_[4] = { 0.12f, 0.12f, 0.14f, 1.0f };
 
 	DirectXCommon* dxCommon_ = nullptr;
 	SrvManager* srvManager_ = nullptr;

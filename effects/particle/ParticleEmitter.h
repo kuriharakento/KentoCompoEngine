@@ -23,6 +23,7 @@ class CameraManager;
 class DirectXCommon;
 class SrvManager;
 class GPUSimulator;
+class ParticleManager;
 
 /**
  * @brief パーティクル実行コンテキスト
@@ -49,7 +50,7 @@ public:
 
 	void Initialize(const std::string& name);
 	void Update(float deltaTime, CameraManager* camera);
-	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager);
+	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants);
 
 	void AddModule(std::unique_ptr<IModule> module);
 	void SetRenderer(std::unique_ptr<IRenderer> renderer);
@@ -216,6 +217,14 @@ public:
 
 	GPUSimulator* GetGPUSimulator() const { return gpuSimulator_.get(); }
 
+	/**
+	 * @brief 持ち主の ParticleManager を決める（所有しない）
+	 * @details サブエミッタの子はここへ出す。ParticleManager に入れたときに自動で設定される
+	 */
+	void SetOwner(ParticleManager* owner) { owner_ = owner; }
+	/** @brief 持ち主の ParticleManager。未設定ならグローバルの方 */
+	ParticleManager* GetOwner() const;
+
 private:
 	void UpdateCPU(float deltaTime);
 	void UpdateGPU(float deltaTime, CameraManager* camera);
@@ -230,6 +239,7 @@ private:
 private:
 	//===== 基本情報 =====//
 	std::string name_;                              ///< エミッター名
+	ParticleManager* owner_ = nullptr;              ///< 持ち主（所有しない）。nullptr ならグローバルの方
 	std::vector<Particle> particles_;               ///< アクティブなパーティクルリスト
 	std::vector<std::unique_ptr<IModule>> modules_; ///< モジュールリスト（優先度順）
 	std::unique_ptr<IRenderer> renderer_;           ///< レンダラー（描画担当）

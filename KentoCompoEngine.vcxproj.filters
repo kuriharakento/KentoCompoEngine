@@ -25,6 +25,9 @@
     <Filter Include="camerawork\orbit">
       <UniqueIdentifier>{FA51E626-CA32-693B-5A83-5A63C22BAEC9}</UniqueIdentifier>
     </Filter>
+    <Filter Include="camerawork\editor">
+      <UniqueIdentifier>{8735CA79-E1D4-4E5D-BC45-F641EE86BC9F}</UniqueIdentifier>
+    </Filter>
     <Filter Include="camerawork\spline">
       <UniqueIdentifier>{034E9709-B82B-60DF-F839-DE92786DEF26}</UniqueIdentifier>
     </Filter>
@@ -279,6 +282,9 @@
     <ClCompile Include="camerawork\orbit\OrbitCameraWork.cpp">
       <Filter>camerawork\orbit</Filter>
     </ClCompile>
+    <ClCompile Include="camerawork\editor\EditorOrbitCamera.cpp">
+      <Filter>camerawork\editor</Filter>
+    </ClCompile>
     <ClCompile Include="camerawork\spline\Spline.cpp">
       <Filter>camerawork\spline</Filter>
     </ClCompile>
@@ -367,6 +373,9 @@
       <Filter>effects\particle\diagnostics</Filter>
     </ClCompile>
     <ClCompile Include="effects\particle\editor\ParticleEditor.cpp">
+      <Filter>effects\particle\editor</Filter>
+    </ClCompile>
+    <ClCompile Include="effects\particle\editor\ParticlePreview.cpp">
       <Filter>effects\particle\editor</Filter>
     </ClCompile>
     <ClCompile Include="effects\particle\gpu\GPUParticlePipeline.cpp">
@@ -863,6 +872,9 @@
     <ClInclude Include="camerawork\orbit\OrbitCameraWork.h">
       <Filter>camerawork\orbit</Filter>
     </ClInclude>
+    <ClInclude Include="camerawork\editor\EditorOrbitCamera.h">
+      <Filter>camerawork\editor</Filter>
+    </ClInclude>
     <ClInclude Include="camerawork\spline\Spline.h">
       <Filter>camerawork\spline</Filter>
     </ClInclude>
@@ -1026,6 +1038,9 @@
       <Filter>effects\particle\dynamic</Filter>
     </ClInclude>
     <ClInclude Include="effects\particle\editor\ParticleEditor.h">
+      <Filter>effects\particle\editor</Filter>
+    </ClInclude>
+    <ClInclude Include="effects\particle\editor\ParticlePreview.h">
       <Filter>effects\particle\editor</Filter>
     </ClInclude>
     <ClInclude Include="effects\particle\gpu\GPUParticlePipeline.h">

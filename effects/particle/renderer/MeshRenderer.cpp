@@ -265,7 +265,7 @@ void MeshRenderer::Update(const std::vector<Particle>& particles, CameraManager*
 	}
 }
 
-void MeshRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager)
+void MeshRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants)
 {
 	const uint32_t particleSrvIndex = isGPUMode_ ? gpuSrvIndex_ : instanceSrvIndex_;
 	if (!srvManager || !srvManager->IsAllocated(particleSrvIndex) || !srvManager->IsAllocated(textureIndex_)) return;
@@ -277,7 +277,6 @@ void MeshRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager)
 	uint32_t drawCount = isGPUMode_ ? gpuParticleCount_ : instanceCount_;
 	if (drawCount == 0) return;
 	if (!primitiveVertexResource_ || primitiveMesh_.indices.empty()) return;
-	const D3D12_GPU_VIRTUAL_ADDRESS viewConstants = ParticleManager::GetInstance()->GetViewConstantsAddress();
 	if (viewConstants == 0) return;
 
 	// パイプラインステートの設定（ブレンドモード反映）

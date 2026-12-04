@@ -100,11 +100,11 @@ void ParticleEffect::Update(float deltaTime, CameraManager* camera)
 	}
 }
 
-void ParticleEffect::Draw(DirectXCommon* dxCommon, SrvManager* srvManager)
+void ParticleEffect::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants)
 {
 	for (auto& emitter : emitters_)
 	{
-		emitter->Draw(dxCommon, srvManager);
+		emitter->Draw(dxCommon, srvManager, viewConstants);
 	}
 }
 
@@ -112,7 +112,17 @@ void ParticleEffect::AddEmitter(std::unique_ptr<ParticleEmitter> emitter)
 {
 	// 新しいエミッタにエフェクトの現在位置を設定
 	emitter->SetPosition(position_);
+	emitter->SetOwner(owner_);
 	emitters_.push_back(std::move(emitter));
+}
+
+void ParticleEffect::SetOwner(ParticleManager* owner)
+{
+	owner_ = owner;
+	for (auto& emitter : emitters_)
+	{
+		emitter->SetOwner(owner);
+	}
 }
 
 void ParticleEffect::RemoveEmitter(size_t index)

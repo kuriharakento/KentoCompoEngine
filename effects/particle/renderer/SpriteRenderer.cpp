@@ -146,7 +146,7 @@ void SpriteRenderer::SetEmissiveTexture(const std::string& texturePath)
 	emissiveTextureIndex_ = TextureManager::GetInstance()->GetLinearTextureIndexByFilePath(path);
 }
 
-void SpriteRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager)
+void SpriteRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants)
 {
 	const uint32_t particleSrvIndex = isGPUMode_ ? gpuSrvIndex_ : instancingSrvIndex_;
 	if (!srvManager || !srvManager->IsAllocated(particleSrvIndex) || !srvManager->IsAllocated(textureIndex_)) return;
@@ -163,7 +163,6 @@ void SpriteRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager)
 
 	uint32_t drawCount = isGPUMode_ ? gpuParticleCount_ : instanceCount_;
 	if (drawCount == 0) return;
-	const D3D12_GPU_VIRTUAL_ADDRESS viewConstants = ParticleManager::GetInstance()->GetViewConstantsAddress();
 	if (viewConstants == 0) return;
 
 	// コマンドリスト取得
