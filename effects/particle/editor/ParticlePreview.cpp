@@ -130,6 +130,13 @@ void ParticlePreview::Update()
 void ParticlePreview::SetVisible(bool visible)
 {
 	DebugUIManager::GetInstance()->SetWindowVisible(kWindowTitle, visible);
+
+	// 閉じるときはビューの描画も止める。エディタが閉じている間は Update が呼ばれず、
+	// 止めないと最後の絵を毎フレーム描き続けてしまう
+	if (!visible && view_)
+	{
+		view_->SetEnabled(false);
+	}
 }
 
 void ParticlePreview::SetBackgroundColor(float r, float g, float b)
