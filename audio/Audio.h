@@ -64,12 +64,25 @@ enum class ReverbPreset
 	Plate,
 };
 
+/**
+ * @brief 音声ごとの既定の再生設定。再生するたびに適用される
+ * @details speed は再生速度で、XAudio2 の周波数比そのもの。速度を変えるとピッチも一緒に変わる
+ *          （テープの回転数を変えるのと同じ）。2.0 で1オクターブ上がる。
+ */
+struct SoundSettings
+{
+	float volume = 1.0f; //!< 音量 0〜1
+	float speed = 1.0f;	 //!< 再生速度（ピッチ連動）。kMinSpeed〜kMaxSpeed
+	bool loop = false;	 //!< 再生時に常にループするか
+};
+
 struct SoundData
 {
 	WAVEFORMATEX wfex;
 	std::vector<BYTE> buffer;
 	unsigned int bufferSize;
 	SoundGroup group;
+	SoundSettings settings;
 	/** @brief 波形表示用に間引いた最小値と最大値 */
 	struct WaveformPeak
 	{
@@ -166,7 +179,29 @@ public:
 	void SetGroupVolume(SoundGroup group, float volume);
 	void SetMasterVolume(float volume);
 	float GetMasterVolume() const;
+	/** @brief 再生中の音の速度を変える。ピッチも連動して変わる（SetPitch と同じ） */
+	void SetSpeed(const std::string& name, float speed);
 	void SetPitch(const std::string& name, float pitch);
+
+	/** @brief 再生速度の下限と上限（周波数比）。0.25 = 2オクターブ下、4.0 = 2オクターブ上 */
+	static constexpr float kMinSpeed = 0.25f;
+	static constexpr float kMaxSpeed = 4.0f;
+	/** @brief 半音の数を速度（周波数比）にする。+12 で2倍 */
+	static float SemitonesToSpeed(float semitones);
+	/** @brief 速度（周波数比）を半音の数にする */
+	static float SpeedToSemitones(float speed);
+
+	/**
+	 * @brief 音声ごとの既定の再生設定を変える。次の再生から効き、再生中の音にもすぐ反映する
+	 * @param name 読み込み済みの音声名。未読み込みなら何もしない
+	 */
+	void SetSoundSettings(const std::string& name, const SoundSettings& settings);
+	/** @brief 音声ごとの既定の再生設定。未読み込みなら既定値 */
+	SoundSettings GetSoundSettings(const std::string& name) const;
+	/** @brief 音声のグループを変える。次の再生から効く */
+	void SetSoundGroup(const std::string& name, SoundGroup group);
+	/** @brief 音声のグループ。未読み込みなら BGM */
+	SoundGroup GetSoundGroup(const std::string& name) const;
 
 	void FadeIn(const std::string& name, float duration, float targetVolume = 1.0f);
 	void FadeOut(const std::string& name, float duration, bool stopOnComplete = true);
@@ -260,6 +295,8 @@ private:
 
 	float ClampVolume(float volume) const;
 	float ClampPitch(float pitch) const;
+	/** @brief 新しく作ったボイスに、音声ごとの既定の音量と速度を適用する */
+	static void ApplySettings(IXAudio2SourceVoice* sourceVoice, const SoundSettings& settings);
 	void UpdateReverbVolume();
 
 #ifdef USE_IMGUI

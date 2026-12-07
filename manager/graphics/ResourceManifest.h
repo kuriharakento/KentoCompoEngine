@@ -11,6 +11,7 @@ namespace KCE
 {
 class JobSystem;
 class DirectXCommon;
+enum class SoundGroup;
 
 /**
  * @brief 起動時に読み込むモデルとテクスチャの表。ファイルに保存し、次の起動で最初に読み込む。
@@ -45,6 +46,23 @@ public:
 		bool linear = false;
 	};
 
+	/** @brief 表の音声1件。Resources/audio のファイルと、その既定の再生設定 */
+	struct AudioEntry
+	{
+		//! Audio の名前（シーケンサなどが指す名前）。通常はファイル名
+		std::string name;
+		//! Resources/audio からの相対パス（"Cozy_rain.mp3"）
+		std::string file;
+		//! SoundGroup の番号（0 BGM, 1 SE, 2 Voice, 3 Ambient）
+		int group = 0;
+		float volume = 1.0f;
+		//! 再生速度（ピッチ連動）
+		float speed = 1.0f;
+		bool loop = false;
+
+		bool operator==(const AudioEntry&) const = default;
+	};
+
 	/** @brief ファイルから表を読み、エディタの窓を登録する。DebugUIManager の初期化の後に呼ぶ */
 	void Initialize();
 	void Finalize();
@@ -60,6 +78,17 @@ public:
 	void RemoveModel(const std::string& name);
 	/** @brief 表からテクスチャを外す。読み込み済みの物は残る */
 	void RemoveTexture(const std::string& path);
+
+	/** @brief 音声を今読み込み、設定を適用して表に足す（同じ名前なら上書き）。読めなければ表に足さず false */
+	bool AddAudio(const AudioEntry& entry);
+	/** @brief 表から音声を外す。読み込み済みの物は残る */
+	void RemoveAudio(const std::string& name);
+	/**
+	 * @brief 表の音声の設定を変え、読み込み済みなら Audio にも反映する
+	 * @details 表に載っていない名前なら Audio だけに反映する（保存はされない）
+	 */
+	void UpdateAudio(const AudioEntry& entry);
+	const std::vector<AudioEntry>& GetAudio() const { return audio_; }
 
 	const std::vector<ModelEntry>& GetModels() const { return models_; }
 	const std::vector<TextureEntry>& GetTextures() const { return textures_; }
@@ -101,6 +130,9 @@ private:
 	void DrawWindowImGui();
 	void DrawModelsTab();
 	void DrawTexturesTab();
+	void DrawAudioTab();
+	/** @brief Resources/audio の中の、読み込める音声（audio からの相対パス）を探す */
+	static std::vector<std::string> ScanAudioFiles();
 	/** @brief Resources/models の中の、読み込めるモデル（フォルダ名と形式）を探す */
 	static std::vector<ModelEntry> ScanModelFiles();
 	/** @brief Resources の中の、読み込めるテクスチャ（読み込みに使うパス）を探す */
@@ -139,6 +171,8 @@ private:
 	// 最後に保存（か読み込み）した時点の表。「次の起動で変わる物」を見つけるのに使う
 	std::vector<TextureEntry> savedTextures_;
 	std::vector<ModelEntry> savedModels_;
+	std::vector<AudioEntry> audio_;
+	std::vector<AudioEntry> savedAudio_;
 	bool dirty_ = false;
 	/** @brief 解放の頼み1件 */
 	struct PendingRelease
@@ -170,6 +204,11 @@ private:
 	std::string selectedAsset_;
 	// 選んでいるモデル（名前）
 	std::string selectedModel_;
+	// 選んでいる音声（Audio の名前。表に載っていなくても、ファイル名で選ぶ）
+	std::string selectedAudio_;
+	// Resources/audio の中のファイル一覧（フォルダの再スキャンまで使い回す）
+	bool audioScanned_ = false;
+	std::vector<std::string> audioFiles_;
 	// 解放の確認を出している対象。空なら出さない
 	bool releaseConfirmIsModel_ = false;
 	std::string releaseConfirmKey_;

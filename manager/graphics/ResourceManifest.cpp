@@ -10,6 +10,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "audio/Audio.h"
 #include "base/Logger.h"
 #include "base/DirectXCommon.h"
 #include "base/PathManager.h"
@@ -52,6 +53,16 @@ std::string ToLower(std::string text)
 {
 	std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 	return text;
+}
+
+constexpr int kSoundGroupCount = 4;
+
+/** @brief 表の音声1件の設定を、読み込み済みの Audio に反映する */
+void ApplyAudioEntry(const ResourceManifest::AudioEntry& entry)
+{
+	Audio* audio = Audio::GetInstance();
+	audio->SetSoundGroup(entry.name, static_cast<SoundGroup>(std::clamp(entry.group, 0, kSoundGroupCount - 1)));
+	audio->SetSoundSettings(entry.name, SoundSettings{ entry.volume, entry.speed, entry.loop });
 }
 } // namespace
 
@@ -101,6 +112,8 @@ bool ResourceManifest::Load()
 	textures_.clear();
 	savedTextures_.clear();
 	savedModels_.clear();
+	audio_.clear();
+	savedAudio_.clear();
 	dirty_ = false;
 	std::ifstream input(GetFilePath());
 	if (!input)
@@ -139,16 +152,34 @@ bool ResourceManifest::Load()
 				if (!texture.path.empty()) { textures_.push_back(std::move(texture)); }
 			}
 		}
+		if (json.contains("audio") && json["audio"].is_array())
+		{
+			for (const auto& entry : json["audio"])
+			{
+				if (!entry.is_object() || !entry.contains("file") || !entry["file"].is_string()) { continue; }
+				AudioEntry sound;
+				sound.file = entry["file"].get<std::string>();
+				sound.name = sound.file;
+				if (entry.contains("name") && entry["name"].is_string()) { sound.name = entry["name"].get<std::string>(); }
+				if (entry.contains("group") && entry["group"].is_number_integer()) { sound.group = std::clamp(entry["group"].get<int>(), 0, kSoundGroupCount - 1); }
+				if (entry.contains("volume") && entry["volume"].is_number()) { sound.volume = std::clamp(entry["volume"].get<float>(), 0.0f, 1.0f); }
+				if (entry.contains("speed") && entry["speed"].is_number()) { sound.speed = std::clamp(entry["speed"].get<float>(), Audio::kMinSpeed, Audio::kMaxSpeed); }
+				if (entry.contains("loop") && entry["loop"].is_boolean()) { sound.loop = entry["loop"].get<bool>(); }
+				if (!sound.file.empty() && !sound.name.empty()) { audio_.push_back(std::move(sound)); }
+			}
+		}
 	}
 	catch (const nlohmann::json::exception& error)
 	{
 		Logger::Log(std::string("ResourceManifest: 読み込み表を読めません: ") + error.what() + "\n", Logger::LogLevel::Warning);
 		models_.clear();
 		textures_.clear();
+		audio_.clear();
 		return false;
 	}
 	savedTextures_ = textures_;
 	savedModels_ = models_;
+	savedAudio_ = audio_;
 	return true;
 }
 
@@ -165,6 +196,11 @@ bool ResourceManifest::Save()
 	for (const TextureEntry& texture : textures_)
 	{
 		json["textures"].push_back({ { "path", texture.path }, { "lifetime", LifetimeToString(texture.lifetime) }, { "linear", texture.linear } });
+	}
+	json["audio"] = nlohmann::ordered_json::array();
+	for (const AudioEntry& sound : audio_)
+	{
+		json["audio"].push_back({ { "name", sound.name }, { "file", sound.file }, { "group", sound.group }, { "volume", sound.volume }, { "speed", sound.speed }, { "loop", sound.loop } });
 	}
 	const std::filesystem::path fullPath = GetFilePath();
 	std::error_code error;
@@ -186,11 +222,19 @@ bool ResourceManifest::Save()
 	dirty_ = false;
 	savedTextures_ = textures_;
 	savedModels_ = models_;
+	savedAudio_ = audio_;
 	return true;
 }
 
 void ResourceManifest::LoadAll(JobSystem* jobSystem)
 {
+	// 音声は Audio が自分でデコードするので、ワーカーには渡さず、ここで続けて読む
+	for (const AudioEntry& sound : audio_)
+	{
+		Audio::GetInstance()->Load(sound.name, sound.file, static_cast<SoundGroup>(std::clamp(sound.group, 0, kSoundGroupCount - 1)));
+		if (Audio::GetInstance()->IsLoaded(sound.name)) { ApplyAudioEntry(sound); }
+	}
+
 	// 寿命ごとに、まとめて読む（展開はワーカーで並べて回す）
 	for (const ResourceLifetime lifetime : { ResourceLifetime::Resident, ResourceLifetime::Scene })
 	{
@@ -255,6 +299,37 @@ bool ResourceManifest::AddTexture(const TextureEntry& entry)
 	else { *found = entry; }
 	dirty_ = true;
 	return true;
+}
+
+bool ResourceManifest::AddAudio(const AudioEntry& entry)
+{
+	if (entry.name.empty() || entry.file.empty()) { return false; }
+	Audio::GetInstance()->Load(entry.name, entry.file, static_cast<SoundGroup>(std::clamp(entry.group, 0, kSoundGroupCount - 1)));
+	if (!Audio::GetInstance()->IsLoaded(entry.name)) { return false; }
+	ApplyAudioEntry(entry);
+	const auto found = std::find_if(audio_.begin(), audio_.end(), [&entry](const AudioEntry& a) { return a.name == entry.name; });
+	if (found == audio_.end()) { audio_.push_back(entry); }
+	else { *found = entry; }
+	dirty_ = true;
+	return true;
+}
+
+void ResourceManifest::RemoveAudio(const std::string& name)
+{
+	const auto before = audio_.size();
+	audio_.erase(std::remove_if(audio_.begin(), audio_.end(), [&name](const AudioEntry& a) { return a.name == name; }), audio_.end());
+	dirty_ = dirty_ || audio_.size() != before;
+}
+
+void ResourceManifest::UpdateAudio(const AudioEntry& entry)
+{
+	if (Audio::GetInstance()->IsLoaded(entry.name)) { ApplyAudioEntry(entry); }
+	const auto found = std::find_if(audio_.begin(), audio_.end(), [&entry](const AudioEntry& a) { return a.name == entry.name; });
+	if (found != audio_.end() && !(*found == entry))
+	{
+		*found = entry;
+		dirty_ = true;
+	}
 }
 
 void ResourceManifest::RequestRelease(bool isModel, const std::string& key)
@@ -488,6 +563,7 @@ void ResourceManifest::DrawWindowImGui()
 	{
 		if (ImGui::BeginTabItem("モデル")) { DrawModelsTab(); ImGui::EndTabItem(); }
 		if (ImGui::BeginTabItem("テクスチャ")) { DrawTexturesTab(); ImGui::EndTabItem(); }
+		if (ImGui::BeginTabItem("オーディオ")) { DrawAudioTab(); ImGui::EndTabItem(); }
 		ImGui::EndTabBar();
 	}
 
@@ -923,6 +999,279 @@ void ResourceManifest::DrawTexturesTab()
 	}
 	ImGui::EndChild();
 	ImGui::EndGroup();
+}
+
+std::vector<std::string> ResourceManifest::ScanAudioFiles()
+{
+	std::vector<std::string> found;
+	const std::filesystem::path audioRoot = PathManager::GetApplicationResourceRoot() / "audio";
+	std::error_code error;
+	if (!std::filesystem::is_directory(audioRoot, error)) { return found; }
+	static const std::unordered_set<std::string> kExtensions = { ".mp3", ".wav", ".m4a", ".aac", ".wma", ".flac" };
+	for (const auto& file : std::filesystem::recursive_directory_iterator(audioRoot, error))
+	{
+		if (file.is_regular_file() && kExtensions.contains(ToLower(file.path().extension().string())))
+		{
+			found.push_back(std::filesystem::relative(file.path(), audioRoot).generic_string());
+		}
+	}
+	std::sort(found.begin(), found.end());
+	return found;
+}
+
+void ResourceManifest::DrawAudioTab()
+{
+	static const char* const kGroupItems[] = { "BGM", "SE", "Voice", "Ambient" };
+	Audio* audio = Audio::GetInstance();
+
+	// フォルダにある物と、読み込み済みの物（コードで別名で読んだ物）を1つの一覧にまとめる
+	struct Row
+	{
+		std::string name;
+		bool onDisk = false;
+	};
+	std::vector<Row> rows;
+	if (!audioScanned_ || ImGui::IsWindowAppearing())
+	{
+		audioFiles_ = ScanAudioFiles();
+		audioScanned_ = true;
+	}
+	for (const std::string& file : audioFiles_)
+	{
+		// 表に別名で載っている物は、その名前で出す
+		const auto entry = std::find_if(audio_.begin(), audio_.end(), [&file](const AudioEntry& a) { return a.file == file; });
+		rows.push_back({ entry != audio_.end() ? entry->name : file, true });
+	}
+	for (const std::string& loadedName : audio->GetLoadedSoundNames())
+	{
+		if (std::none_of(rows.begin(), rows.end(), [&](const Row& r) { return r.name == loadedName; })) { rows.push_back({ loadedName, false }); }
+	}
+	std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.name < b.name; });
+
+	const auto findEntry = [this](const std::string& name) -> const AudioEntry*
+	{
+		const auto it = std::find_if(audio_.begin(), audio_.end(), [&](const AudioEntry& a) { return a.name == name; });
+		return it == audio_.end() ? nullptr : &*it;
+	};
+	const auto isChanged = [&](const std::string& name)
+	{
+		const AudioEntry* now = findEntry(name);
+		const auto savedIt = std::find_if(savedAudio_.begin(), savedAudio_.end(), [&](const AudioEntry& a) { return a.name == name; });
+		const AudioEntry* saved = savedIt == savedAudio_.end() ? nullptr : &*savedIt;
+		return (now == nullptr) != (saved == nullptr) || (now && saved && !(*now == *saved));
+	};
+
+	ImGui::Text("読み込み済み %zu 件 / 起動時に読む %zu 件", audio->GetLoadedSoundNames().size(), audio_.size());
+	ImGui::SameLine();
+	if (ImGui::SmallButton("フォルダを再スキャン")) { audioFiles_ = ScanAudioFiles(); }
+	ImGui::SameLine();
+	if (ImGui::SmallButton("全部止める")) { audio->StopAll(); }
+
+	std::string toggleOnName;
+	std::string removeName;
+	std::string loadNowName;
+
+	// ---- 一覧 ----
+	const float detailHeight = ImGui::GetTextLineHeightWithSpacing() * 11.0f;
+	const float listHeight = (std::max)(ImGui::GetContentRegionAvail().y - detailHeight - ImGui::GetStyle().ItemSpacing.y, 80.0f);
+	if (ImGui::BeginChild("##AudioList", ImVec2(0.0f, listHeight), true))
+	{
+		if (ImGui::BeginTable("##AudioTable", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable))
+		{
+			ImGui::TableSetupColumn("起動時", ImGuiTableColumnFlags_WidthFixed, 56.0f);
+			ImGui::TableSetupColumn("名前", ImGuiTableColumnFlags_WidthStretch);
+			ImGui::TableSetupColumn("グループ", ImGuiTableColumnFlags_WidthFixed, 72.0f);
+			ImGui::TableSetupColumn("長さ", ImGuiTableColumnFlags_WidthFixed, 56.0f);
+			ImGui::TableSetupColumn("状態", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+			ImGui::TableSetupScrollFreeze(0, 1);
+			ImGui::TableHeadersRow();
+			for (const Row& row : rows)
+			{
+				if (!PassesFilter(row.name, filter_.data())) { continue; }
+				const bool loaded = audio->IsLoaded(row.name);
+				const AudioEntry* inManifest = findEntry(row.name);
+				ImGui::TableNextRow();
+				ImGui::PushID(row.name.c_str());
+
+				ImGui::TableSetColumnIndex(0);
+				bool boot = inManifest != nullptr;
+				ImGui::BeginDisabled(!row.onDisk);
+				if (ImGui::Checkbox("##boot", &boot))
+				{
+					if (boot) { toggleOnName = row.name; }
+					else { removeName = row.name; }
+				}
+				ImGui::EndDisabled();
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) { ImGui::SetTooltip(row.onDisk ? "起動時に読む" : "コードで読む物なので、表には載せられません"); }
+
+				ImGui::TableSetColumnIndex(1);
+				if (ImGui::Selectable(row.name.c_str(), selectedAudio_ == row.name, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick))
+				{
+					selectedAudio_ = row.name;
+					if (ImGui::IsMouseDoubleClicked(0) && !loaded && row.onDisk) { loadNowName = row.name; }
+				}
+				if (isChanged(row.name))
+				{
+					ImGui::SameLine();
+					ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kColorChanged), "*");
+				}
+
+				ImGui::TableSetColumnIndex(2);
+				ImGui::TextUnformatted(loaded ? kGroupItems[std::clamp(static_cast<int>(audio->GetSoundGroup(row.name)), 0, kSoundGroupCount - 1)] : "-");
+				ImGui::TableSetColumnIndex(3);
+				if (loaded) { ImGui::Text("%.1fs", audio->GetDuration(row.name)); }
+				else { ImGui::TextDisabled("-"); }
+				ImGui::TableSetColumnIndex(4);
+				if (!loaded) { ImGui::TextDisabled("未読込"); }
+				else if (audio->IsPlaying(row.name)) { ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), "再生中"); }
+				else if (audio->IsPaused(row.name)) { ImGui::TextUnformatted("一時停止"); }
+				else { ImGui::TextUnformatted("読込済"); }
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
+	}
+	ImGui::EndChild();
+
+	// ---- 詳細: 選んだ音声の調整 ----
+	if (ImGui::BeginChild("##AudioDetail", ImVec2(0.0f, 0.0f), true))
+	{
+		const std::string name = selectedAudio_;
+		const bool known = std::any_of(rows.begin(), rows.end(), [&](const Row& r) { return r.name == name; });
+		if (!known)
+		{
+			ImGui::TextDisabled("一覧から音声を選ぶと、調整とプレビューができます。");
+		}
+		else if (!audio->IsLoaded(name))
+		{
+			ImGui::Text("%s", name.c_str());
+			ImGui::TextDisabled("未読み込みです。");
+			if (ImGui::Button("今読み込む")) { loadNowName = name; }
+		}
+		else
+		{
+			ImGui::Text("%s", name.c_str());
+			ImGui::SameLine();
+			ImGui::TextDisabled("%.1f 秒 / %u Hz", audio->GetDuration(name), audio->GetSampleRate(name));
+
+			// 変えたら、表（載っていれば）と Audio の両方へ反映する
+			const SoundSettings settings = audio->GetSoundSettings(name);
+			AudioEntry edited;
+			edited.name = name;
+			if (const AudioEntry* current = findEntry(name)) { edited = *current; }
+			else { edited.file = name; }
+			edited.group = static_cast<int>(audio->GetSoundGroup(name));
+			edited.volume = settings.volume;
+			edited.speed = settings.speed;
+			edited.loop = settings.loop;
+			bool changed = false;
+
+			ImGui::SetNextItemWidth(110.0f);
+			changed |= ImGui::Combo("グループ", &edited.group, kGroupItems, kSoundGroupCount);
+			ImGui::SameLine();
+			changed |= ImGui::Checkbox("ループ", &edited.loop);
+			ImGui::SetNextItemWidth(220.0f);
+			changed |= ImGui::SliderFloat("音量", &edited.volume, 0.0f, 1.0f, "%.2f");
+
+			// 速度を変えるとピッチも一緒に変わる。半音でも指定できるよう、2つの目盛りを並べる
+			ImGui::SetNextItemWidth(220.0f);
+			changed |= ImGui::SliderFloat("速度", &edited.speed, Audio::kMinSpeed, Audio::kMaxSpeed, "%.2f x", ImGuiSliderFlags_Logarithmic);
+			if (ImGui::IsItemHovered()) { ImGui::SetTooltip("再生速度。上げるとピッチも上がる（テープの回転数と同じ）\nCtrl+クリックで数値入力"); }
+			ImGui::SameLine();
+			float semitones = Audio::SpeedToSemitones(edited.speed);
+			ImGui::SetNextItemWidth(160.0f);
+			if (ImGui::SliderFloat("半音", &semitones, -24.0f, 24.0f, "%+.1f"))
+			{
+				edited.speed = Audio::SemitonesToSpeed(semitones);
+				changed = true;
+			}
+			ImGui::SameLine();
+			if (ImGui::SmallButton("1.0に戻す")) { edited.speed = 1.0f; changed = true; }
+			if (changed) { UpdateAudio(edited); }
+
+			// ---- プレビュー ----
+			ImGui::Separator();
+			const bool playing = audio->IsPlaying(name);
+			const bool paused = audio->IsPaused(name);
+			if (!playing && !paused)
+			{
+				if (ImGui::Button("再生")) { audio->PlayWave(name); }
+			}
+			else
+			{
+				if (ImGui::Button("停止")) { audio->StopWave(name); }
+				ImGui::SameLine();
+				if (paused) { if (ImGui::Button("再開")) { audio->Resume(name); } }
+				else if (ImGui::Button("一時停止")) { audio->Pause(name); }
+			}
+			ImGui::SameLine();
+			const float duration = audio->GetDuration(name);
+			float position = audio->GetPlayPosition(name);
+			ImGui::SetNextItemWidth(-1.0f);
+			if (ImGui::SliderFloat("##Seek", &position, 0.0f, (std::max)(duration, 0.01f), "%.2f s"))
+			{
+				audio->Seek(name, position);
+			}
+
+			// 波形（最大・最小のピークを、幅に合わせて間引いて描く）
+			const auto* peaks = audio->GetWaveformPeaks(name);
+			const float height = (std::max)(ImGui::GetContentRegionAvail().y, 24.0f);
+			const ImVec2 origin = ImGui::GetCursorScreenPos();
+			const float width = (std::max)(ImGui::GetContentRegionAvail().x, 16.0f);
+			ImDrawList* drawList = ImGui::GetWindowDrawList();
+			drawList->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height), IM_COL32(30, 30, 30, 255));
+			if (peaks && !peaks->empty())
+			{
+				const float mid = origin.y + height * 0.5f;
+				const int columns = static_cast<int>(width);
+				for (int x = 0; x < columns; ++x)
+				{
+					const size_t from = static_cast<size_t>(x) * peaks->size() / columns;
+					const size_t to = (std::max)(static_cast<size_t>(x + 1) * peaks->size() / columns, from + 1);
+					float lo = 1.0f, hi = -1.0f;
+					for (size_t i = from; i < to && i < peaks->size(); ++i)
+					{
+						lo = (std::min)(lo, (*peaks)[i].minimum);
+						hi = (std::max)(hi, (*peaks)[i].maximum);
+					}
+					const float px = origin.x + static_cast<float>(x);
+					drawList->AddLine(ImVec2(px, mid - hi * height * 0.5f), ImVec2(px, mid - lo * height * 0.5f), IM_COL32(110, 170, 230, 255));
+				}
+				if (duration > 0.0f && (playing || paused))
+				{
+					const float px = origin.x + width * (position / duration);
+					drawList->AddLine(ImVec2(px, origin.y), ImVec2(px, origin.y + height), IM_COL32(255, 200, 80, 255), 2.0f);
+				}
+			}
+			ImGui::Dummy(ImVec2(width, height));
+		}
+	}
+	ImGui::EndChild();
+
+	// 一覧の描画が終わってから、表を書き換える（描画中に一覧を変えない）
+	if (!loadNowName.empty())
+	{
+		const AudioEntry* entry = findEntry(loadNowName);
+		audio->Load(loadNowName, entry ? entry->file : loadNowName, static_cast<SoundGroup>(entry ? std::clamp(entry->group, 0, kSoundGroupCount - 1) : 0));
+		if (entry && audio->IsLoaded(loadNowName)) { ApplyAudioEntry(*entry); }
+		statusMessage_ = audio->IsLoaded(loadNowName) ? "読み込みました: " + loadNowName : "読み込めませんでした: " + loadNowName;
+	}
+	if (!toggleOnName.empty())
+	{
+		AudioEntry entry;
+		entry.name = toggleOnName;
+		entry.file = toggleOnName;
+		if (audio->IsLoaded(toggleOnName))
+		{
+			const SoundSettings settings = audio->GetSoundSettings(toggleOnName);
+			entry.group = static_cast<int>(audio->GetSoundGroup(toggleOnName));
+			entry.volume = settings.volume;
+			entry.speed = settings.speed;
+			entry.loop = settings.loop;
+		}
+		statusMessage_ = AddAudio(entry) ? "起動時に読む音声に加えました: " + toggleOnName : "読み込めなかったので、表に加えませんでした: " + toggleOnName;
+	}
+	if (!removeName.empty()) { RemoveAudio(removeName); }
 }
 
 void ResourceManifest::DrawModelsTab()

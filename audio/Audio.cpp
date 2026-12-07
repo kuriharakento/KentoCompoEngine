@@ -4,6 +4,7 @@
 #include "base/Logger.h"
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <limits>
@@ -59,8 +60,6 @@ namespace
 		}
 	};
 
-	constexpr float kMinPitch = 0.5f;
-	constexpr float kMaxPitch = 2.0f;
 	constexpr float kDefaultReverbAmount = 0.3f; // デフォルト30%
 
 	XAUDIO2FX_REVERB_I3DL2_PARAMETERS GetReverbPresetParams(ReverbPreset preset)
@@ -648,6 +647,8 @@ void Audio::PlayWave(const std::string& name, bool loop)
 	SoundData& soundData = it->second;
 	IXAudio2SourceVoice* sourceVoice = nullptr;
 	HRESULT hr;
+	// 音声ごとの「常にループ」設定は、呼び出し側の指定と合わせて効かせる
+	loop = loop || soundData.settings.loop;
 
 	// ドライとリバーブの両方のサブミックスに出力
 	if (submixVoiceDry_ && submixVoiceReverb_)
@@ -688,6 +689,7 @@ void Audio::PlayWave(const std::string& name, bool loop)
 		sourceVoice->DestroyVoice();
 		return;
 	}
+	ApplySettings(sourceVoice, soundData.settings);
 	hr = sourceVoice->Start(0);
 	if (FAILED(hr))
 	{
@@ -1061,13 +1063,92 @@ float Audio::GetMasterVolume() const
 	return masterVolume_;
 }
 
-void Audio::SetPitch(const std::string& name, float pitch)
+void Audio::SetSpeed(const std::string& name, float speed)
 {
 	auto it = sourceVoiceMap_.find(name);
 	if (it != sourceVoiceMap_.end())
 	{
-		it->second->SetFrequencyRatio(ClampPitch(pitch));
+		it->second->SetFrequencyRatio(ClampPitch(speed));
 	}
+}
+
+void Audio::SetPitch(const std::string& name, float pitch)
+{
+	SetSpeed(name, pitch);
+}
+
+float Audio::SemitonesToSpeed(float semitones)
+{
+	return std::clamp(std::exp2(semitones / 12.0f), kMinSpeed, kMaxSpeed);
+}
+
+float Audio::SpeedToSemitones(float speed)
+{
+	return 12.0f * std::log2((std::max)(speed, 1.0e-6f));
+}
+
+void Audio::SetSoundSettings(const std::string& name, const SoundSettings& settings)
+{
+	auto it = soundDataMap_.find(name);
+	if (it == soundDataMap_.end())
+	{
+		return;
+	}
+	SoundSettings clamped = settings;
+	clamped.volume = ClampVolume(clamped.volume);
+	clamped.speed = ClampPitch(clamped.speed);
+	it->second.settings = clamped;
+
+	// 再生中の音にもすぐ効かせる。フェード中の音量は Update が握っているので触らない
+	auto voiceIt = sourceVoiceMap_.find(name);
+	if (voiceIt != sourceVoiceMap_.end())
+	{
+		voiceIt->second->SetFrequencyRatio(clamped.speed);
+		const bool fading = std::any_of(fadeList_.begin(), fadeList_.end(), [&](const FadeData& fade) { return fade.isFading && fade.sourceVoice == voiceIt->second; });
+		if (!fading)
+		{
+			voiceIt->second->SetVolume(clamped.volume);
+		}
+	}
+}
+
+SoundSettings Audio::GetSoundSettings(const std::string& name) const
+{
+	auto it = soundDataMap_.find(name);
+	return it != soundDataMap_.end() ? it->second.settings : SoundSettings{};
+}
+
+void Audio::SetSoundGroup(const std::string& name, SoundGroup group)
+{
+	auto it = soundDataMap_.find(name);
+	if (it == soundDataMap_.end() || it->second.group == group)
+	{
+		return;
+	}
+	// 再生中なら、グループ管理（一括停止・音量）の所属も付け替える
+	auto voiceIt = sourceVoiceMap_.find(name);
+	if (voiceIt != sourceVoiceMap_.end())
+	{
+		RemoveFromGroupMap(voiceIt->second);
+		groupVoicesMap_[group].push_back(voiceIt->second);
+	}
+	it->second.group = group;
+}
+
+SoundGroup Audio::GetSoundGroup(const std::string& name) const
+{
+	auto it = soundDataMap_.find(name);
+	return it != soundDataMap_.end() ? it->second.group : SoundGroup::BGM;
+}
+
+void Audio::ApplySettings(IXAudio2SourceVoice* sourceVoice, const SoundSettings& settings)
+{
+	if (!sourceVoice)
+	{
+		return;
+	}
+	sourceVoice->SetVolume(settings.volume);
+	sourceVoice->SetFrequencyRatio(settings.speed);
 }
 
 void Audio::FadeIn(const std::string& name, float duration, float targetVolume)
@@ -1121,6 +1202,7 @@ void Audio::FadeIn(const std::string& name, float duration, float targetVolume)
 		buffer.Flags = XAUDIO2_END_OF_STREAM;
 		buffer.LoopCount = XAUDIO2_LOOP_INFINITE;
 
+		ApplySettings(sourceVoice, soundData.settings);
 		if (FAILED(sourceVoice->SubmitSourceBuffer(&buffer)) || FAILED(sourceVoice->Start(0)))
 		{
 			sourceVoice->DestroyVoice();
@@ -1443,7 +1525,7 @@ float Audio::ClampVolume(float volume) const
 
 float Audio::ClampPitch(float pitch) const
 {
-	return std::clamp(pitch, kMinPitch, kMaxPitch);
+	return std::clamp(pitch, kMinSpeed, kMaxSpeed);
 }
 
 //=============================================================================
@@ -1641,9 +1723,9 @@ void Audio::DrawDebugWindow()
 					SetVolume(debugData_.selectedSound, debugData_.selectedVolume);
 				}
 
-				if (ImGui::SliderFloat("ピッチ", &debugData_.selectedPitch, 0.5f, 2.0f))
+				if (ImGui::SliderFloat("速度(ピッチ連動)", &debugData_.selectedPitch, kMinSpeed, kMaxSpeed, "%.2f", ImGuiSliderFlags_Logarithmic))
 				{
-					SetPitch(debugData_.selectedSound, debugData_.selectedPitch);
+					SetSpeed(debugData_.selectedSound, debugData_.selectedPitch);
 				}
 
 				ImGui::Separator();
