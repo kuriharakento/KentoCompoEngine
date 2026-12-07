@@ -2,6 +2,7 @@
 
 // app
 #include "engine/gameobject/base/GameObject.h"
+#include "engine/gameobject/component/render/RendererInspector.h"
 // system
 #include <algorithm>
 #include "base/Logger.h"
@@ -30,11 +31,15 @@ namespace GameObjectComponent
 		modelName_ = "cube";
 		Register("model", &modelName_);
 		Register("castShadow", &castShadow_);
+		Register("deferred", &deferred_);
+		Register("outlineStrength", &outlineStrength_);
 		Register("color", &color_);
 		Register("enableLighting", &enableLighting_);
 		Register("meshTextures", &meshTextures_);
 
 #ifdef USE_IMGUI
+		OverrideDrawer("deferred", [this]() { DrawRenderingTypeRow(deferred_); });
+		OverrideDrawer("outlineStrength", [this]() { DrawOutlineStrengthRow(outlineStrength_); });
 		// モデル名は文字入力ではなく、読み込み済みのモデルから選ぶ
 		OverrideDrawer("model", [this]()
 		{
@@ -215,6 +220,7 @@ namespace GameObjectComponent
 			// 新しいモデルは本来のテクスチャなので、保存した替えを、全部入れ直す
 			appliedMeshTextures_.clear();
 			appliedEnableLighting_ = true;
+			appliedOutlineStrength_ = 0.0f;
 		}
 		// メッシュごとのテクスチャ。変わったメッシュだけ入れ直す
 		if (Model* model = object3d_->GetModel())
@@ -246,6 +252,18 @@ namespace GameObjectComponent
 		{
 			object3d_->SetCastShadow(castShadow_);
 			appliedCastShadow_ = castShadow_;
+		}
+		// 描画方式。変わったときだけ入れる
+		if (appliedDeferred_ != deferred_)
+		{
+			object3d_->SetRenderingType(deferred_ ? RenderingType::Deferred : RenderingType::Forward);
+			appliedDeferred_ = deferred_;
+		}
+		// アウトライン。値は素材が持つので、モデルがあるときだけ反映する
+		if (appliedOutlineStrength_ != outlineStrength_ && object3d_->GetModel())
+		{
+			object3d_->SetOutlineStrength(outlineStrength_);
+			appliedOutlineStrength_ = outlineStrength_;
 		}
 		// 色。変わったときだけ入れる
 		if (appliedColor_.x != color_.x || appliedColor_.y != color_.y || appliedColor_.z != color_.z || appliedColor_.w != color_.w)

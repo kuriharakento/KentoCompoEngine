@@ -392,6 +392,7 @@ void Framework::Initialize()
 	outlineRenderer_->Initialize(dxCommon_.get(), srvManager_.get());
 	shaderHotReload->Register(outlineRenderer_.get(), "Outline",
 		[this](std::string& outError) { return outlineRenderer_->ReloadShaders(outError); });
+	outlineRenderer_->RegisterSettings();
 #ifdef USE_IMGUI
 	outlineRenderer_->RegisterDebugUI();
 #endif

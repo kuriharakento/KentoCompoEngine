@@ -78,6 +78,9 @@ public:
 
 	Settings& GetSettings() { return settings_; }
 
+	/** @brief 設定の保存（SettingsStore）へ登録する */
+	void RegisterSettings();
+
 #ifdef USE_IMGUI
 	void RegisterDebugUI();
 	void DrawImGui();

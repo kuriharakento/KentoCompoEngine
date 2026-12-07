@@ -7,6 +7,7 @@
 
 // app
 #include "engine/gameobject/base/GameObject.h"
+#include "engine/gameobject/component/render/RendererInspector.h"
 // system
 #include "base/PathManager.h"
 #include "graphics/3d/Object3dCommon.h"
@@ -68,8 +69,12 @@ SkinnedModelRendererComponent::SkinnedModelRendererComponent()
 	Register("loop", &loop_);
 	Register("speed", &speed_);
 	Register("castShadow", &castShadow_);
+	Register("deferred", &deferred_);
+	Register("outlineStrength", &outlineStrength_);
 
 #ifdef USE_IMGUI
+	OverrideDrawer("deferred", [this]() { DrawRenderingTypeRow(deferred_); });
+	OverrideDrawer("outlineStrength", [this]() { DrawOutlineStrengthRow(outlineStrength_); });
 	// モデルは見つけた一覧から、アニメーションは読み込んだモデルの持つクリップから選ぶ
 	OverrideDrawer("model", [this]()
 	{
@@ -220,6 +225,20 @@ void SkinnedModelRendererComponent::ApplySettings()
 			skinned_->SetModel(modelName_, kSkinnedModelExtension);
 		}
 		appliedModelName_ = modelName_;
+		// 新しいモデルの素材は線なしから始まる
+		appliedOutlineStrength_ = 0.0f;
+	}
+	// 描画方式。変わったときだけ入れる
+	if (appliedDeferred_ != deferred_)
+	{
+		skinned_->SetRenderingType(deferred_ ? RenderingType::Deferred : RenderingType::Forward);
+		appliedDeferred_ = deferred_;
+	}
+	// アウトライン。値は素材が持つので、モデルがあるときだけ反映する
+	if (appliedOutlineStrength_ != outlineStrength_ && skinned_->GetModel())
+	{
+		skinned_->SetOutlineStrength(outlineStrength_);
+		appliedOutlineStrength_ = outlineStrength_;
 	}
 	if (modelChanged || appliedAnimationName_ != animationName_ || appliedLoop_ != loop_)
 	{

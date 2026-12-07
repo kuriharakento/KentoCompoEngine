@@ -73,6 +73,12 @@ private:
 	bool loop_ = true;
 	float speed_ = 1.0f;
 	bool castShadow_ = true;
+	// ディファードで描くか。プレハブに保存する
+	bool deferred_ = false;
+	bool appliedDeferred_ = false;
+	// アウトラインの強さ（0 で線なし）。プレハブに保存する
+	float outlineStrength_ = 0.0f;
+	float appliedOutlineStrength_ = 0.0f;
 
 	// 反映済みの値。プレハブ読み込みやインスペクタの変更を拾うために持つ
 	std::string appliedModelName_;

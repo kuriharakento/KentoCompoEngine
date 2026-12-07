@@ -8,6 +8,8 @@
 #include "graphics/RenderFormats.h"
 #include "graphics/deferred/GBuffer.h"
 #include "manager/system/SrvManager.h"
+#include "manager/editor/SettingsJson.h"
+#include "manager/editor/SettingsStore.h"
 
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
@@ -173,6 +175,25 @@ void OutlineRenderer::Draw(Camera* camera, GBuffer* gBuffer, D3D12_CPU_DESCRIPTO
 	commandList->DrawInstanced(3, 1, 0, 0);
 
 	// 深度を書き込み用へ戻すのは、次のフォワード描画のパスがやる
+}
+
+void OutlineRenderer::RegisterSettings()
+{
+	SettingsStore::GetInstance()->RegisterItem(this, "outline",
+		[this]()
+		{
+			return nlohmann::json{ { "enabled", settings_.enabled }, { "width", settings_.width },
+				{ "depthThreshold", settings_.depthThreshold }, { "normalThreshold", settings_.normalThreshold },
+				{ "color", { settings_.color.x, settings_.color.y, settings_.color.z } } };
+		},
+		[this](const nlohmann::json& json)
+		{
+			SettingsJson::Read(json, "enabled", settings_.enabled);
+			SettingsJson::Read(json, "width", settings_.width);
+			SettingsJson::Read(json, "depthThreshold", settings_.depthThreshold);
+			SettingsJson::Read(json, "normalThreshold", settings_.normalThreshold);
+			SettingsJson::Read(json, "color", settings_.color);
+		});
 }
 
 #ifdef USE_IMGUI

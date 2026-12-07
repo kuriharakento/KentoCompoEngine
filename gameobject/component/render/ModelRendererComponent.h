@@ -80,6 +80,12 @@ private:
 	std::string modelName_;
 	// 影を落とすか。プレハブに保存する
 	bool castShadow_ = true;
+	// ディファードで描くか。プレハブに保存する
+	bool deferred_ = false;
+	bool appliedDeferred_ = false;
+	// アウトラインの強さ（0 で線なし）。プレハブに保存する
+	float outlineStrength_ = 0.0f;
+	float appliedOutlineStrength_ = 0.0f;
 	// Object3d へ反映済みのモデル名。プレハブ読み込み後の反映を拾うために持つ
 	std::string appliedModelName_;
 	bool appliedCastShadow_ = true;

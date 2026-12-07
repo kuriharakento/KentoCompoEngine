@@ -270,10 +270,15 @@ HRESULT TextureManager::DecodeTexture(const std::string& filePath, DirectX::Scra
 		// WICファイル（PNG, JPG等）の場合
 		hr = DirectX::LoadFromWICFile(
 			targetPath.c_str(),
-			forceSrgb ? DirectX::WIC_FLAGS_FORCE_SRGB : DirectX::WIC_FLAGS_IGNORE_SRGB,
+			DirectX::WIC_FLAGS_IGNORE_SRGB,
 			nullptr,
 			image
 		);
+		// WIC_FLAGS_FORCE_SRGB は保存時にしか効かないので、読み込んだ後に sRGB 形式へ切り替える
+		if (SUCCEEDED(hr) && forceSrgb)
+		{
+			image.OverrideFormat(DirectX::MakeSRGB(image.GetMetadata().format));
+		}
 	}
 	if (FAILED(hr))
 	{
