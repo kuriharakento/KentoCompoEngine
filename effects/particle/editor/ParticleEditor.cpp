@@ -40,11 +40,12 @@
 #include <cfloat>
 #include <unordered_map>
 
+// Release でも使う（USE_IMGUI が無いときは空のスタブになる）
+#include "manager/editor/DebugUIManager.h"
+
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
 #include "externals/imgui/imgui_internal.h"
-#include "manager/editor/DebugUIManager.h"
-
 #endif
 
 namespace KCE
