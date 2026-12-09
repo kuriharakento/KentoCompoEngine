@@ -1855,12 +1855,21 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	if (!module) return;
 
 	auto DrawEasingCombo = [](const char* label, EasingType* type) {
-		const char* easingNames[] = {
+		// EasingType の並びと同じ順にする（添字をそのまま enum に変換している）
+		static const char* const easingNames[] = {
 			"Linear", "EaseInSine", "EaseOutSine", "EaseInOutSine",
 			"EaseInQuad", "EaseOutQuad", "EaseInOutQuad",
 			"EaseInCubic", "EaseOutCubic", "EaseInOutCubic",
-			"EaseInQuart", "EaseOutQuart", "EaseInOutQuart"
+			"EaseInQuart", "EaseOutQuart", "EaseInOutQuart",
+			"EaseInQuint", "EaseOutQuint", "EaseInOutQuint",
+			"EaseInExpo", "EaseOutExpo", "EaseInOutExpo",
+			"EaseInCirc", "EaseOutCirc", "EaseInOutCirc",
+			"EaseInBack", "EaseOutBack", "EaseInOutBack",
+			"EaseInElastic", "EaseOutElastic", "EaseInOutElastic",
+			"EaseInBounce", "EaseOutBounce", "EaseInOutBounce"
 		};
+		static_assert(IM_ARRAYSIZE(easingNames) == static_cast<int>(EasingType::EaseInOutBounce) + 1,
+			"easingNames を EasingType に合わせる");
 		int current = static_cast<int>(*type);
 		bool changed = false;
 		if (ImGui::Combo(label, &current, easingNames, IM_ARRAYSIZE(easingNames))) {
