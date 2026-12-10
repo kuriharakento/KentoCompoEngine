@@ -132,7 +132,8 @@ static bool ValidateModuleParameter(const json& module, const ModuleParameterSch
 		return value.is_string() && value.get_ref<const std::string&>().size() <= 1024;
 	case ModuleParameterType::Curve:
 	case ModuleParameterType::Gradient:
-		return value.is_object() && value.size() <= 4096;
+		// Save() はキー列を配列で書くので、配列も通す（読み込み側が中身を見る）
+		return (value.is_object() || value.is_array()) && value.size() <= 4096;
 	case ModuleParameterType::StructArray:
 		return value.is_array() && value.size() <= 1024;
 	}

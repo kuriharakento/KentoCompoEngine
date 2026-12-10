@@ -22,6 +22,9 @@ namespace KCE
 {
 namespace
 {
+// EasingType の最後の値。エディタが選べる範囲と、読み込み時の範囲チェックを揃える
+constexpr int kMaxEasingType = static_cast<int>(EasingType::EaseInOutBounce);
+
 float BindingRandom01(uint32_t seed)
 {
 	seed ^= seed >> 16; seed *= 0x7feb352du; seed ^= seed >> 15; seed *= 0x846ca68bu; seed ^= seed >> 16;
@@ -222,8 +225,8 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	setParams("SubEmitter", { ComplexParameter("configs", ModuleParameterType::StructArray) });
 	setParams("Gravity", { Vector3Parameter("min", {0,-9.8f,0}), Vector3Parameter("max", {0,-9.8f,0}) });
 	setParams("Drag", { FloatParameter("min", 0.1f, 0, 1000), FloatParameter("max", 0.1f, 0, 1000) });
-	setParams("ColorFade", { BoolParameter("useInitialColor", true), Vector4Parameter("start"), Vector4Parameter("end", {1,1,1,0}), EnumParameter("easingType", 0, 0, 12), ComplexParameter("gradient", ModuleParameterType::Gradient) });
-	setParams("ScaleOverLifetime", { Vector3Parameter("start", {1,1,1}), Vector3Parameter("end", {1,1,1}), EnumParameter("easingType", 0, 0, 12), ComplexParameter("curve", ModuleParameterType::Curve) });
+	setParams("ColorFade", { BoolParameter("useInitialColor", true), Vector4Parameter("start"), Vector4Parameter("end", {1,1,1,0}), EnumParameter("easingType", 0, 0, kMaxEasingType), ComplexParameter("gradient", ModuleParameterType::Gradient) });
+	setParams("ScaleOverLifetime", { Vector3Parameter("start", {1,1,1}), Vector3Parameter("end", {1,1,1}), EnumParameter("easingType", 0, 0, kMaxEasingType), ComplexParameter("curve", ModuleParameterType::Curve) });
 	setParams("Acceleration", { Vector3Parameter("acceleration") });
 	setParams("CurlNoise", { FloatParameter("strength", 1, 0, 100000), FloatParameter("frequency", 1, 0, 100000), IntParameter("octaves", 1, 1, 16), FloatParameter("scrollSpeed", 0, -100000, 100000) });
 	setParams("SizeBySpeed", { FloatParameter("minSpeed", 0, 0, 100000), FloatParameter("maxSpeed", 10, 0, 100000), Vector3Parameter("minScale", {1,1,1}), Vector3Parameter("maxScale", {1,1,1}) });
@@ -231,10 +234,10 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	setParams("Collision", { EnumParameter("mode", 0, 0, 2), FloatParameter("bounce", 0.5f, 0, 1), FloatParameter("friction", 0, 0, 1), FloatParameter("planeHeight", 0, -100000, 100000), Vector3Parameter("boxCenter"), Vector3Parameter("boxSize", {1,1,1}), BoolParameter("killOnCollision", false) });
 	setParams("KillZone", { EnumParameter("zoneType", 0, 0, 1), Vector3Parameter("center"), Vector3Parameter("boxSize", {1,1,1}), FloatParameter("radius", 1, 0, 100000), BoolParameter("killInside", true) });
 	setParams("SprintToTarget", { Vector3Parameter("target"), FloatParameter("acceleration", 1, 0, 100000), FloatParameter("arriveRadius", 0.1f, 0, 100000), BoolParameter("killOnArrive", false), FloatParameter("maxDistance", 1000, 0, 1000000), FloatParameter("speedBoost", 1, 0, 100000), BoolParameter("useSpeedCurve", false) });
-	setParams("RotationOverLifetime", { FloatParameter("startSpeed", 0, -100000, 100000), FloatParameter("endSpeed", 0, -100000, 100000), EnumParameter("easingType", 0, 0, 12) });
+	setParams("RotationOverLifetime", { FloatParameter("startSpeed", 0, -100000, 100000), FloatParameter("endSpeed", 0, -100000, 100000), EnumParameter("easingType", 0, 0, kMaxEasingType) });
 	setParams("FaceVelocity", { BoolParameter("use2DAlignment", false) });
 	setParams("Jitter", { Vector3Parameter("amount") });
-	setParams("ForceOverLifetime", { Vector3Parameter("direction", {0,1,0}), FloatParameter("startStrength", 0, -100000, 100000), FloatParameter("endStrength", 0, -100000, 100000), EnumParameter("easingType", 0, 0, 12) });
+	setParams("ForceOverLifetime", { Vector3Parameter("direction", {0,1,0}), FloatParameter("startStrength", 0, -100000, 100000), FloatParameter("endStrength", 0, -100000, 100000), EnumParameter("easingType", 0, 0, kMaxEasingType) });
 	setParams("Orbit", { FloatParameter("orbitSpeed", 90, -100000, 100000), Vector3Parameter("orbitAxis", {0,1,0}) });
 	setParams("Noise", { FloatParameter("strength", 1, 0, 100000), FloatParameter("frequency", 1, 0, 100000) });
 	setParams("VelocityLimit", { FloatParameter("maxSpeed", 10, 0, 100000) });
