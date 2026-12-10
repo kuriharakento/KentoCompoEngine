@@ -608,6 +608,17 @@ void GameObjectManager::DrawGBuffer(CameraManager* camera)
 	const Matrix4x4* viewProjection = viewCamera ? &viewCamera->GetViewProjectionMatrix() : nullptr;
 	const auto& visible = renderer_.GatherVisible(GameObjectRenderer::Pass::GBuffer, viewProjection, renderLayerMask_);
 	PrepareInstancing(visible, viewCamera);
+	// スキニングはコンピュートで頂点を変形する。Forward は描く直前に自分で回すが、G-Buffer は回さないので、
+	// ここで先にまとめて回し、グラフィックスのパイプラインを G-Buffer 用に戻してから描く
+	bool usedCompute = false;
+	for (const GameObjectRenderer::Entry* entry : instancing_.GetSingles())
+	{
+		usedCompute = entry->renderable->PrepareGBufferDraw() || usedCompute;
+	}
+	if (usedCompute && gBufferPipeline_)
+	{
+		gBufferPipeline_->SetPipeline();
+	}
 	instancing_.DrawGBuffer(viewCamera);
 	if (instancing_.GetLastGroupCount() > 0 && gBufferPipeline_)
 	{

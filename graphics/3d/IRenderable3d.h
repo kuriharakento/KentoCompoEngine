@@ -72,6 +72,14 @@ public:
 	 */
 	virtual void DrawGBuffer() = 0;
 
+	/**
+	 * @brief G-Buffer へ描く前に必要な GPU 計算（スキニングなど）を行う
+	 * @details コンピュートパイプラインを使うので、使ったときは、呼んだあとに G-Buffer のグラフィックスパイプラインを設定し直す必要がある。
+	 *          Forward の Draw は描く直前に自分で計算するので、これは G-Buffer 用だけ。
+	 * @return コンピュートを使ったら真（既定は何もしないので偽）
+	 */
+	virtual bool PrepareGBufferDraw() { return false; }
+
 	// ======================================
 	// Transform操作
 	// ======================================

@@ -193,6 +193,16 @@ void SkinnedObject3d::DrawShadowOnly()
 	model_->SetResourceState(D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER);
 }
 
+bool SkinnedObject3d::PrepareGBufferDraw()
+{
+	if (!model_ || !skinningCompute_)
+	{
+		return false;
+	}
+	DispatchSkinning();
+	return true;
+}
+
 void SkinnedObject3d::DrawGBuffer()
 {
 	if (!model_)

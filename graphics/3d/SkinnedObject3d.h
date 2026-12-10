@@ -69,6 +69,14 @@ public:
 	void DrawGBuffer() override;
 
 	/**
+	 * @brief G-Buffer へ描く前に、スキニング（頂点の変形）を計算する
+	 * @details Forward の Draw は描く直前に DispatchSkinning を呼ぶが、DrawGBuffer は呼ばないので、
+	 *          呼び出し側がまとめて先に呼ぶ。コンピュートパイプラインに切り替わるので、呼んだあとは G-Buffer のパイプラインを設定し直すこと
+	 * @return 計算したら真
+	 */
+	bool PrepareGBufferDraw() override;
+
+	/**
 	 * @brief ワールド行列の更新（インターフェース実装）
 	 */
 	void UpdateWorldMatrix() override;
