@@ -284,6 +284,7 @@
     <ClInclude Include="effects\particle\module\update\NaturalBehaviorModules.h" />
     <ClInclude Include="effects\particle\module\update\RibbonModules.h" />
     <ClInclude Include="effects\particle\module\update\TextureSheetModule.h" />
+    <ClInclude Include="effects\particle\module\update\CurveOption.h" />
     <ClInclude Include="effects\particle\module\update\UpdateModules.h" />
     <ClInclude Include="effects\particle\Particle.h" />
     <ClInclude Include="effects\particle\ParticleEasing.h" />

@@ -6,6 +6,7 @@
  * 回転、オービット、ノイズ、速度制限などの
  * 高度なパーティクル制御。
  */
+#include "effects/particle/module/update/CurveOption.h"
 #include "effects/particle/module/IModule.h"
 #include "effects/particle/module/ModulePriorities.h"
 #include "effects/particle/ParticleEmitter.h"
@@ -21,7 +22,7 @@ namespace KCE
  * @brief 回転オーバーライフタイムモジュール
  * Z軸まわりの回転をクォータニオンで適用
  */
-class RotationOverLifetimeModule : public IModule
+class RotationOverLifetimeModule : public IModule, public CurveOption
 {
 public:
 	RotationOverLifetimeModule(float startSpeed = 180.0f, float endSpeed = 180.0f)
@@ -34,7 +35,9 @@ public:
 			if (particle.IsAlive())
 			{
 				float t = particle.NormalizedAge();
-				float speed = ApplyEasing<float>(easingType_, startSpeed_, endSpeed_, t);
+				float speed = HasCurve()
+					? startSpeed_ + (endSpeed_ - startSpeed_) * GetCurve().Evaluate(t)
+					: ApplyEasing<float>(easingType_, startSpeed_, endSpeed_, t);
 				
 				// Z軸まわりの回転（ラジアン）
 				float angleRad = speed * context.deltaTime * (std::numbers::pi_v<float> / 180.0f);

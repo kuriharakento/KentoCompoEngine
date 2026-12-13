@@ -16,6 +16,7 @@
 #include "effects/particle/module/spawn/SpawnModules.h"
 #include "effects/particle/module/spawn/InitialModules.h"
 #include "effects/particle/module/spawn/SpawnShapeModules.h"
+#include "effects/particle/module/update/CurveOption.h"
 #include "effects/particle/module/update/UpdateModules.h"
 #include "effects/particle/module/update/DepthCollisionModule.h"
 #include "effects/particle/module/update/TextureSheetModule.h"
@@ -1447,6 +1448,8 @@ void ParticleEditor::DrawInspector()
 		ImGui::Separator();
 		ImGui::BeginDisabled(!enabled);
 		DrawModuleProperties(module);
+		// ScaleOverLifetime は専用の欄を持つので、それ以外のカーブ対応モジュールだけ
+		if (auto* option = dynamic_cast<CurveOption*>(module)) DrawCurveOption(*option);
 		ImGui::EndDisabled();
 
 		// このモジュールに追加できるDynamic Input
@@ -1940,6 +1943,183 @@ void ParticleEditor::DrawEmitterParameterPanel(ParticleEmitter* emitter)
 	}
 }
 
+bool ParticleEditor::DrawCurveEditor(AnimationCurve& curve)
+{
+#ifdef USE_IMGUI
+	constexpr float kHeight = 140.0f;
+	constexpr float kPointRadius = 5.0f;
+	constexpr float kPickRadius = 9.0f;
+	constexpr float kMinKeyGap = 0.001f;
+	constexpr float kRangeMargin = 0.15f;
+	constexpr size_t kMaxKeys = 64;
+
+	auto& keys = curve.keys;
+	bool changed = false;
+	ImGui::PushID("CurveEditor");
+
+	const ImVec2 origin = ImGui::GetCursorScreenPos();
+	const ImVec2 size((std::max)(ImGui::GetContentRegionAvail().x, 100.0f), kHeight);
+	ImGui::InvisibleButton("##Canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+	const bool hovered = ImGui::IsItemHovered();
+	const ImGuiID canvasId = ImGui::GetItemID();
+
+	// 縦の範囲は 0～1 とキーが収まる幅。掴んでいる間は固定して、点が逃げないようにする
+	float low = curveRangeMin_;
+	float high = curveRangeMax_;
+	if (curveDragCanvas_ != canvasId)
+	{
+		low = 0.0f;
+		high = 1.0f;
+		for (const auto& key : keys)
+		{
+			low = (std::min)(low, key.value);
+			high = (std::max)(high, key.value);
+		}
+		const float margin = (high - low) * kRangeMargin;
+		low -= margin;
+		high += margin;
+	}
+
+	const auto toScreen = [&](float time, float value)
+	{
+		return ImVec2(origin.x + time * size.x, origin.y + (1.0f - (value - low) / (high - low)) * size.y);
+	};
+	const ImVec2 mouse = ImGui::GetIO().MousePos;
+	const float mouseTime = (std::clamp)((mouse.x - origin.x) / size.x, 0.0f, 1.0f);
+	const float mouseValue = low + (1.0f - (mouse.y - origin.y) / size.y) * (high - low);
+
+	int hoveredKey = -1;
+	float nearest = kPickRadius * kPickRadius;
+	for (size_t i = 0; hovered && i < keys.size(); ++i)
+	{
+		const ImVec2 point = toScreen(keys[i].time, keys[i].value);
+		const float distance = (point.x - mouse.x) * (point.x - mouse.x) + (point.y - mouse.y) * (point.y - mouse.y);
+		if (distance <= nearest)
+		{
+			nearest = distance;
+			hoveredKey = static_cast<int>(i);
+		}
+	}
+
+	if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hoveredKey < 0 && keys.size() < kMaxKeys)
+	{
+		curve.AddKey(mouseTime, mouseValue);
+		changed = true;
+	}
+	else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && hoveredKey >= 0)
+	{
+		curveDragCanvas_ = canvasId;
+		curveDragKey_ = hoveredKey;
+		curveRangeMin_ = low;
+		curveRangeMax_ = high;
+	}
+	else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && hoveredKey >= 0 && keys.size() > 1)
+	{
+		keys.erase(keys.begin() + hoveredKey);
+		hoveredKey = -1;
+		changed = true;
+	}
+
+	if (curveDragCanvas_ == canvasId)
+	{
+		if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || curveDragKey_ >= static_cast<int>(keys.size()))
+		{
+			curveDragCanvas_ = 0;
+		}
+		else if (ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f)
+		{
+			// 隣の点は追い越さない。掴んでいる点の番号が入れ替わらないようにするため
+			const size_t index = static_cast<size_t>(curveDragKey_);
+			const float minTime = index > 0 ? keys[index - 1].time + kMinKeyGap : 0.0f;
+			const float maxTime = index + 1 < keys.size() ? keys[index + 1].time - kMinKeyGap : 1.0f;
+			keys[index].time = (std::clamp)(mouseTime, minTime, (std::max)(minTime, maxTime));
+			keys[index].value = (std::clamp)(mouseValue, low, high);
+			changed = true;
+		}
+	}
+
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	const ImVec2 end(origin.x + size.x, origin.y + size.y);
+	drawList->AddRectFilled(origin, end, ImGui::GetColorU32(ImGuiCol_FrameBg));
+	// 開始値(0)と終了値(1)の目安の線
+	for (const float guide : { 0.0f, 1.0f })
+	{
+		drawList->AddLine(toScreen(0.0f, guide), toScreen(1.0f, guide), ImGui::GetColorU32(ImGuiCol_Border));
+		drawList->AddText(ImVec2(origin.x + 3.0f, toScreen(0.0f, guide).y - ImGui::GetTextLineHeight()), ImGui::GetColorU32(ImGuiCol_TextDisabled), guide == 0.0f ? "0" : "1");
+	}
+	drawList->PushClipRect(origin, end, true);
+	const ImU32 lineColor = ImGui::GetColorU32(ImGuiCol_PlotLines);
+	if (!keys.empty())
+	{
+		// 最初より前と最後より後は、端の値が続く
+		drawList->AddLine(toScreen(0.0f, keys.front().value), toScreen(keys.front().time, keys.front().value), lineColor, 2.0f);
+		drawList->AddLine(toScreen(keys.back().time, keys.back().value), toScreen(1.0f, keys.back().value), lineColor, 2.0f);
+	}
+	for (size_t i = 0; i + 1 < keys.size(); ++i)
+	{
+		drawList->AddLine(toScreen(keys[i].time, keys[i].value), toScreen(keys[i + 1].time, keys[i + 1].value), lineColor, 2.0f);
+	}
+	const int activeKey = curveDragCanvas_ == canvasId ? curveDragKey_ : hoveredKey;
+	for (size_t i = 0; i < keys.size(); ++i)
+	{
+		const bool isActive = static_cast<int>(i) == activeKey;
+		drawList->AddCircleFilled(toScreen(keys[i].time, keys[i].value), kPointRadius,
+			ImGui::GetColorU32(isActive ? ImGuiCol_PlotLinesHovered : ImGuiCol_Text));
+	}
+	drawList->PopClipRect();
+
+	if (activeKey >= 0 && activeKey < static_cast<int>(keys.size()))
+	{
+		ImGui::SetTooltip("Time %.3f\nValue %.3f", keys[activeKey].time, keys[activeKey].value);
+	}
+	ImGui::TextDisabled("ドラッグ: 動かす / ダブルクリック: 追加 / 右クリック: 削除");
+
+	if (ImGui::TreeNode("数値で編集"))
+	{
+		int removeKey = -1;
+		for (size_t i = 0; i < keys.size(); ++i)
+		{
+			ImGui::PushID(static_cast<int>(i));
+			ImGui::SetNextItemWidth(90.0f); changed |= ImGui::DragFloat("Time", &keys[i].time, 0.005f, 0.0f, 1.0f); ImGui::SameLine();
+			ImGui::SetNextItemWidth(110.0f); changed |= ImGui::DragFloat("Value", &keys[i].value, 0.01f); ImGui::SameLine();
+			if (ImGui::SmallButton("x")) removeKey = static_cast<int>(i);
+			ImGui::PopID();
+		}
+		if (removeKey >= 0 && keys.size() > 1) { keys.erase(keys.begin() + removeKey); changed = true; }
+		if (ImGui::Button("Add Curve Key") && keys.size() < kMaxKeys) { curve.AddKey(0.5f, curve.Evaluate(0.5f)); changed = true; }
+		// ドラッグ中に並べ替えると掴んでいる行が入れ替わるので、離してから並べる
+		if (!ImGui::IsAnyItemActive())
+		{
+			std::sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) { return a.time < b.time; });
+		}
+		ImGui::TreePop();
+	}
+
+	ImGui::PopID();
+	return changed;
+#else
+	(void)curve;
+	return false;
+#endif
+}
+
+void ParticleEditor::DrawCurveOption(CurveOption& option)
+{
+#ifdef USE_IMGUI
+	bool useCurve = option.HasCurve();
+	if (ImGui::Checkbox("Use Curve", &useCurve))
+	{
+		if (useCurve) { AnimationCurve curve; curve.AddKey(0.0f, 0.0f); curve.AddKey(1.0f, 1.0f); option.SetCurve(curve); }
+		else option.ClearCurve();
+		MarkDirty();
+	}
+	ImGui::SetItemTooltip("開始値から終了値へ進む割合を線で決める（0 = 開始値、1 = 終了値）。イージングの代わりに使う");
+	if (!option.HasCurve()) return;
+
+	if (DrawCurveEditor(option.GetCurve())) MarkDirty();
+#endif
+}
+
 void ParticleEditor::DrawModuleProperties(IModule* module)
 {
 	if (!module) return;
@@ -2158,22 +2338,7 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 			if (useCurve) { AnimationCurve curve; curve.AddKey(0.0f, 0.0f); curve.AddKey(1.0f, 1.0f); m->SetCurve(curve); }
 			else m->ClearCurve();
 		}
-		if (m->HasCurve())
-		{
-			auto& keys = m->GetCurve().keys;
-			int removeKey = -1;
-			for (size_t i = 0; i < keys.size(); ++i)
-			{
-				ImGui::PushID(static_cast<int>(i));
-				ImGui::SetNextItemWidth(90.0f); ImGui::DragFloat("Time", &keys[i].time, 0.005f, 0.0f, 1.0f); ImGui::SameLine();
-				ImGui::SetNextItemWidth(110.0f); ImGui::DragFloat("Value", &keys[i].value, 0.01f); ImGui::SameLine();
-				if (ImGui::SmallButton("x")) removeKey = static_cast<int>(i);
-				ImGui::PopID();
-			}
-			if (removeKey >= 0 && keys.size() > 1) keys.erase(keys.begin() + removeKey);
-			if (ImGui::Button("Add Curve Key") && keys.size() < 64) m->GetCurve().AddKey(0.5f, m->GetCurve().Evaluate(0.5f));
-			std::sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) { return a.time < b.time; });
-		}
+		if (m->HasCurve() && DrawCurveEditor(m->GetCurve())) MarkDirty();
 	}
 	else if (auto* m = dynamic_cast<RibbonInterpolationModule*>(module))
 	{

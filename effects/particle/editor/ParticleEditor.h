@@ -23,6 +23,8 @@ class CameraManager;
 class PostProcessManager;
 class ParticleManager;
 class ParticlePreview;
+class CurveOption;
+struct AnimationCurve;
 class ISubViewProvider;
 
 /**
@@ -192,6 +194,15 @@ private:
 	void DrawRendererPanel();
 
 	/**
+	 * @brief カーブをグラフで編集する欄を描画（点のドラッグ、追加、削除）
+	 * @return 変更したら true
+	 */
+	bool DrawCurveEditor(AnimationCurve& curve);
+
+	/** @brief カーブの使用切り替えとキーの編集欄を描画 */
+	void DrawCurveOption(CurveOption& option);
+
+	/**
 	 * @brief モジュールのプロパティUIを描画
 	 * @param module モジュールポインタ
 	 */
@@ -286,6 +297,11 @@ private:
 	int renameEmitterIndex_ = -1;            // リネーム中のエミッター
 	bool openRenamePopup_ = false;
 	int addEmitterTemplate_ = 0;             // エミッター追加時のテンプレート
+	// カーブの点を掴んでいる欄（ImGui の ID、0 はなし）と点の番号、掴んだときの縦の範囲
+	unsigned int curveDragCanvas_ = 0;
+	int curveDragKey_ = -1;
+	float curveRangeMin_ = 0.0f;
+	float curveRangeMax_ = 1.0f;
 	int addEmitterRenderer_ = 0;             // テンプレートの描き方。0=2D(Sprite), 1=3D(Mesh の板)
 	char renameBuffer_[256] = {};
 	char saveAsBuffer_[256] = {};

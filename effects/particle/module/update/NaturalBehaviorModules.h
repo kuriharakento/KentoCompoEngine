@@ -3,6 +3,7 @@
  * @file NaturalBehaviorModules.h
  * @brief 自然な挙動（ジッター、速度アライメント等）を制御するモジュール群
  */
+#include "effects/particle/module/update/CurveOption.h"
 #include "effects/particle/module/IModule.h"
 #include "effects/particle/module/ModulePriorities.h"
 #include "effects/particle/ParticleEasing.h"
@@ -105,7 +106,7 @@ private:
  * @brief 寿命に応じた外力モジュール
  * パーティクルの寿命（NormalizedAge）に従って強さが変化する力を適用する。
  */
-class ForceOverLifetimeModule : public IModule
+class ForceOverLifetimeModule : public IModule, public CurveOption
 {
 public:
 	ForceOverLifetimeModule(const Vector3& direction = { 0, 1, 0 }, float startStrength = 1.0f, float endStrength = 0.0f)
@@ -118,7 +119,9 @@ public:
 			if (particle.IsAlive())
 			{
 				float t = particle.NormalizedAge();
-				float strength = ApplyEasing<float>(easingType_, startStrength_, endStrength_, t);
+				float strength = HasCurve()
+					? startStrength_ + (endStrength_ - startStrength_) * GetCurve().Evaluate(t)
+					: ApplyEasing<float>(easingType_, startStrength_, endStrength_, t);
 				
 				particle.velocity += direction_ * strength * context.deltaTime;
 			}

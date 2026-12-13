@@ -1091,6 +1091,9 @@
     <ClInclude Include="effects\particle\module\update\TextureSheetModule.h">
       <Filter>effects\particle\module\update</Filter>
     </ClInclude>
+    <ClInclude Include="effects\particle\module\update\CurveOption.h">
+      <Filter>effects\particle\module\update</Filter>
+    </ClInclude>
     <ClInclude Include="effects\particle\module\update\UpdateModules.h">
       <Filter>effects\particle\module\update</Filter>
     </ClInclude>

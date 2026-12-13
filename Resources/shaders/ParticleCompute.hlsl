@@ -216,6 +216,13 @@ float4 SampleModuleLut(uint offset, uint count, float ratio)
     return lerp(moduleLut[offset + lower], moduleLut[offset + upper], coordinate - float(lower));
 }
 
+// address から「有無・開始位置・個数」が並ぶ。カーブが無ければ fallback をそのまま使う
+float CurveRatio(uint address, float fallback, float ratio)
+{
+    if (moduleProgram.Load(address) == 0u) return fallback;
+    return SampleModuleLut(moduleProgram.Load(address + 4u), moduleProgram.Load(address + 8u), ratio).x;
+}
+
 // フラグ定数
 static const uint FLAG_ALIVE = 1 << 0;
 
@@ -437,7 +444,8 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)
         }
         else if (opcode == 2u) // VelocityOverLifetime
         {
-            float multiplier = lerp(asfloat(moduleProgram.Load(baseAddress + 4u)), asfloat(moduleProgram.Load(baseAddress + 8u)), lifeRatio);
+            float multiplier = lerp(asfloat(moduleProgram.Load(baseAddress + 4u)), asfloat(moduleProgram.Load(baseAddress + 8u)),
+                CurveRatio(baseAddress + 12u, lifeRatio, lifeRatio));
             p.velocity *= 1.0f - (1.0f - multiplier) * deltaTime;
         }
         else if (opcode == 3u) // Noise
@@ -503,7 +511,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)
         }
         else if (opcode == 8u) // RotationOverLifetime
         {
-            float speed = lerp(asfloat(moduleProgram.Load(baseAddress + 4u)), asfloat(moduleProgram.Load(baseAddress + 8u)), ApplyEasing(moduleProgram.Load(baseAddress + 12u), lifeRatio));
+            float speed = lerp(asfloat(moduleProgram.Load(baseAddress + 4u)), asfloat(moduleProgram.Load(baseAddress + 8u)), CurveRatio(baseAddress + 16u, ApplyEasing(moduleProgram.Load(baseAddress + 12u), lifeRatio), lifeRatio));
             p.rotation.z += speed * deltaTime * 0.01745329252f;
         }
         else if (opcode == 9u) // AlphaFade
@@ -513,7 +521,8 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)
             if (easeIn != 0u && easeOut != 0u) fadeT = fadeT * fadeT * (3.0f - 2.0f * fadeT);
             else if (easeIn != 0u) fadeT *= fadeT;
             else if (easeOut != 0u) fadeT = 1.0f - (1.0f - fadeT) * (1.0f - fadeT);
-            p.color.a = lerp(asfloat(moduleProgram.Load(baseAddress + 4u)), asfloat(moduleProgram.Load(baseAddress + 8u)), fadeT);
+            p.color.a = lerp(asfloat(moduleProgram.Load(baseAddress + 4u)), asfloat(moduleProgram.Load(baseAddress + 8u)),
+                CurveRatio(baseAddress + 20u, fadeT, lifeRatio));
         }
         else if (opcode == 11u) // DepthCollision
         {

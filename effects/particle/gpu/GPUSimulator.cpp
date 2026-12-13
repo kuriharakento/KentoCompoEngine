@@ -1,4 +1,5 @@
 #include "GPUSimulator.h"
+#include "effects/particle/module/update/CurveOption.h"
 #include "effects/particle/gpu/GPUParticlePipeline.h"
 #include "effects/particle/module/IModule.h"
 #include "effects/particle/module/update/UpdateModules.h"
@@ -949,13 +950,22 @@ void GPUSimulator::UpdateModuleProgram(const std::vector<std::unique_ptr<class I
 	auto writeUInt = [&](uint32_t value) { std::memcpy(moduleProgramData_ + cursor, &value, sizeof(value)); cursor += 4; };
 	auto writeFloat = [&](float value) { std::memcpy(moduleProgramData_ + cursor, &value, sizeof(value)); cursor += 4; };
 	auto nextRecord = [&]() { cursor = 16 + (++count * kRecordSize); };
+	// カーブがあれば LUT に焼いて、有無・開始位置・個数の3つを書く
+	auto writeCurve = [&](const CurveOption& option)
+	{
+		constexpr uint32_t kCurveSamples = 32u;
+		const uint32_t lutOffset = lutCursor;
+		const uint32_t lutCount = option.HasCurve() && lutCursor + kCurveSamples <= 1024u ? kCurveSamples : 0u;
+		for (uint32_t i = 0; i < lutCount; ++i) moduleLutData_[lutCursor++] = { option.GetCurve().Evaluate(static_cast<float>(i) / static_cast<float>(lutCount - 1u)), 0.0f, 0.0f, 0.0f };
+		writeUInt(lutCount ? 1u : 0u); writeUInt(lutOffset); writeUInt(lutCount);
+	};
 	for (const auto& module : modules)
 	{
 		if (count >= 255 || !module || !module->IsEnabled() || module->GetPhase() != ModulePhase::Update) continue;
 		if (auto* value = dynamic_cast<DragModule*>(module.get()))
 		{ writeUInt(1); writeFloat(value->GetMinDrag()); writeFloat(value->GetMaxDrag()); nextRecord(); }
 		else if (auto* value = dynamic_cast<VelocityOverLifetimeModule*>(module.get()))
-		{ writeUInt(2); writeFloat(value->GetStartMultiplier()); writeFloat(value->GetEndMultiplier()); nextRecord(); }
+		{ writeUInt(2); writeFloat(value->GetStartMultiplier()); writeFloat(value->GetEndMultiplier()); writeCurve(*value); nextRecord(); }
 		else if (auto* value = dynamic_cast<NoiseModule*>(module.get()))
 		{ writeUInt(3); writeFloat(value->GetStrength()); writeFloat(value->GetFrequency()); nextRecord(); }
 		else if (auto* value = dynamic_cast<ColorFadeModule*>(module.get()))
@@ -984,9 +994,9 @@ void GPUSimulator::UpdateModuleProgram(const std::vector<std::unique_ptr<class I
 		else if (auto* value = dynamic_cast<FaceVelocityModule*>(module.get()))
 		{ writeUInt(7); writeUInt(value->IsUse2DAlignment() ? 1u : 0u); nextRecord(); }
 		else if (auto* value = dynamic_cast<RotationOverLifetimeModule*>(module.get()))
-		{ writeUInt(8); writeFloat(value->GetStartSpeed()); writeFloat(value->GetEndSpeed()); writeUInt(static_cast<uint32_t>(value->GetEasingType())); nextRecord(); }
+		{ writeUInt(8); writeFloat(value->GetStartSpeed()); writeFloat(value->GetEndSpeed()); writeUInt(static_cast<uint32_t>(value->GetEasingType())); writeCurve(*value); nextRecord(); }
 		else if (auto* value = dynamic_cast<AlphaFadeModule*>(module.get()))
-		{ writeUInt(9); writeFloat(value->GetStartAlpha()); writeFloat(value->GetEndAlpha()); writeUInt(value->GetEaseIn() ? 1u : 0u); writeUInt(value->GetEaseOut() ? 1u : 0u); nextRecord(); }
+		{ writeUInt(9); writeFloat(value->GetStartAlpha()); writeFloat(value->GetEndAlpha()); writeUInt(value->GetEaseIn() ? 1u : 0u); writeUInt(value->GetEaseOut() ? 1u : 0u); writeCurve(*value); nextRecord(); }
 		else if (auto* value = dynamic_cast<DepthCollisionModule*>(module.get()))
 		{
 			writeUInt(11); writeFloat(value->GetBounce()); writeFloat(value->GetFriction()); writeFloat(value->GetThickness());

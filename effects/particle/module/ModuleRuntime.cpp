@@ -237,11 +237,11 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	setParams("Collision", { EnumParameter("mode", 0, 0, 2), FloatParameter("bounce", 0.5f, 0, 1), FloatParameter("friction", 0, 0, 1), FloatParameter("planeHeight", 0, -100000, 100000), Vector3Parameter("boxCenter"), Vector3Parameter("boxSize", {1,1,1}), BoolParameter("killOnCollision", false) });
 	setParams("KillZone", { EnumParameter("zoneType", 0, 0, 1), Vector3Parameter("center"), Vector3Parameter("boxSize", {1,1,1}), FloatParameter("radius", 1, 0, 100000), BoolParameter("killInside", true) });
 	setParams("SprintToTarget", { Vector3Parameter("target"), FloatParameter("acceleration", 1, 0, 100000), FloatParameter("arriveRadius", 0.1f, 0, 100000), BoolParameter("killOnArrive", false), FloatParameter("maxDistance", 1000, 0, 1000000), FloatParameter("speedBoost", 1, 0, 100000), BoolParameter("useSpeedCurve", false) });
-	setParams("RotationOverLifetime", { FloatParameter("startSpeed", 0, -100000, 100000), FloatParameter("endSpeed", 0, -100000, 100000), EnumParameter("easingType", 0, 0, kMaxEasingType) });
+	setParams("RotationOverLifetime", { FloatParameter("startSpeed", 0, -100000, 100000), FloatParameter("endSpeed", 0, -100000, 100000), EnumParameter("easingType", 0, 0, kMaxEasingType), ComplexParameter("curve", ModuleParameterType::Curve) });
 	setParams("FaceVelocity", { BoolParameter("use2DAlignment", false) });
 	setParams("DepthCollision", { FloatParameter("bounce", 0.5f, 0, 1), FloatParameter("friction", 0, 0, 1), FloatParameter("thickness", 0.3f, 0.001f, 100), BoolParameter("killOnCollision", false) });
 	setParams("Jitter", { Vector3Parameter("amount") });
-	setParams("ForceOverLifetime", { Vector3Parameter("direction", {0,1,0}), FloatParameter("startStrength", 0, -100000, 100000), FloatParameter("endStrength", 0, -100000, 100000), EnumParameter("easingType", 0, 0, kMaxEasingType) });
+	setParams("ForceOverLifetime", { Vector3Parameter("direction", {0,1,0}), FloatParameter("startStrength", 0, -100000, 100000), FloatParameter("endStrength", 0, -100000, 100000), EnumParameter("easingType", 0, 0, kMaxEasingType), ComplexParameter("curve", ModuleParameterType::Curve) });
 	setParams("Orbit", { FloatParameter("orbitSpeed", 90, -100000, 100000), Vector3Parameter("orbitAxis", {0,1,0}) });
 	setParams("Noise", { FloatParameter("strength", 1, 0, 100000), FloatParameter("frequency", 1, 0, 100000) });
 	setParams("VelocityLimit", { FloatParameter("maxSpeed", 10, 0, 100000) });
@@ -251,11 +251,11 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	setParams("MultiSourceRibbon", { FloatParameter("spawnRate", 60, 0, 100000), FloatParameter("particleLifetime", 1, 0.001f, 100000), BoolParameter("spawnOnlyWhenMoving", false), FloatParameter("minMoveDistance", 0.05f, 0, 100000), Vector4Parameter("initialColor") });
 	setParams("TextureSheet", { UIntParameter("columns", 1, 1, 4096), UIntParameter("rows", 1, 1, 4096), FloatParameter("frameRate", 30, 0, 100000), EnumParameter("playMode", 0, 0, 2) });
 	setParams("RadialVelocity", { FloatParameter("minSpeed", 0, -100000, 100000), FloatParameter("maxSpeed", 1, -100000, 100000) });
-	setParams("VelocityOverLifetime", { FloatParameter("startMultiplier", 1, -100000, 100000), FloatParameter("endMultiplier", 1, -100000, 100000) });
+	setParams("VelocityOverLifetime", { FloatParameter("startMultiplier", 1, -100000, 100000), FloatParameter("endMultiplier", 1, -100000, 100000), ComplexParameter("curve", ModuleParameterType::Curve) });
 	setParams("StretchByVelocity", { FloatParameter("stretchFactor", 1, 0, 100000), FloatParameter("minStretch", 1, 0, 100000), FloatParameter("maxStretch", 10, 0, 100000), BoolParameter("preserveVolume", false) });
 	setParams("Wind", { Vector3Parameter("direction", {1,0,0}), FloatParameter("strength", 1, -100000, 100000), FloatParameter("turbulence", 0, 0, 100000), FloatParameter("turbulenceFrequency", 1, 0, 100000) });
 	setParams("Flicker", { FloatParameter("frequency", 10, 0, 100000), FloatParameter("minAlpha", 0, 0, 1), FloatParameter("maxAlpha", 1, 0, 1), BoolParameter("randomPhase", true), BoolParameter("useNoise", false) });
-	setParams("AlphaFade", { FloatParameter("startAlpha", 1, 0, 1), FloatParameter("endAlpha", 0, 0, 1), BoolParameter("easeIn", false), BoolParameter("easeOut", false) });
+	setParams("AlphaFade", { FloatParameter("startAlpha", 1, 0, 1), FloatParameter("endAlpha", 0, 0, 1), BoolParameter("easeIn", false), BoolParameter("easeOut", false), ComplexParameter("curve", ModuleParameterType::Curve) });
 	setParams("RotationBySpeed", { FloatParameter("rotationPerSpeed", 90, -100000, 100000), FloatParameter("minSpeed", 0, 0, 100000), FloatParameter("maxSpeed", 0, 0, 100000) });
 	setParams("SineWave", { FloatParameter("amplitude", 1, -100000, 100000), FloatParameter("frequency", 2, 0, 100000), Vector3Parameter("axis", {1,0,0}), BoolParameter("randomPhase", true) });
 	setParams("Spiral", { FloatParameter("radius", 1, 0, 100000), FloatParameter("speed", 180, -100000, 100000), FloatParameter("lift", 1, -100000, 100000), BoolParameter("randomPhase", true), BoolParameter("expandRadius", false), FloatParameter("expansionRate", 0.5f, -100000, 100000) });

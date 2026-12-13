@@ -7,6 +7,7 @@
  * AlphaFade, RotationBySpeed, SineWave, Spiral, Twist
  * などのモーション・動き関連モジュール群。
  */
+#include "effects/particle/module/update/CurveOption.h"
 #include "effects/particle/module/IModule.h"
 #include "effects/particle/module/ModulePriorities.h"
 #include "effects/particle/ParticleEmitter.h"
@@ -79,7 +80,7 @@ private:
  * @brief 速度オーバーライフタイムモジュール
  * 寿命に応じて速度に乗算係数を適用
  */
-class VelocityOverLifetimeModule : public IModule
+class VelocityOverLifetimeModule : public IModule, public CurveOption
 {
 public:
 	VelocityOverLifetimeModule(float startMultiplier = 1.0f, float endMultiplier = 0.0f)
@@ -92,6 +93,7 @@ public:
 			if (!particle.IsAlive()) continue;
 
 			float t = particle.NormalizedAge();
+			if (HasCurve()) t = GetCurve().Evaluate(t);
 			float multiplier = startMultiplier_ + (endMultiplier_ - startMultiplier_) * t;
 			
 			// 速度に乗算（デルタタイム分の補正）
@@ -286,7 +288,7 @@ private:
  * @brief アルファフェードモジュール
  * アルファ値のみをシンプルにフェード（ColorFadeの簡易版）
  */
-class AlphaFadeModule : public IModule
+class AlphaFadeModule : public IModule, public CurveOption
 {
 public:
 	AlphaFadeModule(float startAlpha = 1.0f, float endAlpha = 0.0f)
@@ -301,7 +303,11 @@ public:
 			float t = particle.NormalizedAge();
 			
 			// イージング適用（オプション）
-			if (easeIn_ && easeOut_)
+			if (HasCurve())
+			{
+				t = GetCurve().Evaluate(t);
+			}
+			else if (easeIn_ && easeOut_)
 			{
 				t = t * t * (3.0f - 2.0f * t); // smoothstep
 			}

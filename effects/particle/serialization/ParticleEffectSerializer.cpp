@@ -1,3 +1,4 @@
+#include "effects/particle/module/update/CurveOption.h"
 #include "ParticleEffectSerializer.h"
 #include "effects/particle/ParticleEffect.h"
 #include "effects/particle/ParticleEmitter.h"
@@ -1142,6 +1143,21 @@ static std::unique_ptr<ParticleEmitter> LoadEmitter(const json& data)
 				if (!moduleData["enabled"].is_boolean()) return nullptr;
 				emitter->SetModuleEnabled(emitter->GetModuleCount() - 1, moduleData["enabled"].get<bool>());
 			}
+
+			if (moduleData.contains("curve") && emitter->GetModuleCount() > 0)
+			{
+				if (auto* option = dynamic_cast<CurveOption*>(emitter->GetModule(emitter->GetModuleCount() - 1)))
+				{
+					if (!moduleData["curve"].is_array() || moduleData["curve"].size() > 64) return nullptr;
+					AnimationCurve curve;
+					for (const auto& key : moduleData["curve"])
+					{
+						if (!key.is_object()) return nullptr;
+						curve.AddKey(key.value("time", 0.0f), key.value("value", 0.0f));
+					}
+					option->SetCurve(curve);
+				}
+			}
 		}
 	}
 
@@ -1839,6 +1855,13 @@ static void SaveEmitter(const ParticleEmitter& emitter, json& data)
 			moduleData["twistSpeed"] = m->GetTwistSpeed();
 			moduleData["twistStrength"] = m->GetTwistStrength();
 			moduleData["heightAxis"] = m->GetHeightAxis();
+		}
+
+		// ScaleOverLifetime 以外のカーブ対応モジュール
+		if (const auto* option = dynamic_cast<const CurveOption*>(module); option && option->HasCurve())
+		{
+			moduleData["curve"] = json::array();
+			for (const auto& key : option->GetCurve().keys) moduleData["curve"].push_back({ {"time", key.time}, {"value", key.value} });
 		}
 
 		data["modules"].push_back(moduleData);
