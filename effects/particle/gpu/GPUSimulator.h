@@ -66,7 +66,7 @@ struct GPUParticleConstants
 	uint32_t hasTextureSheet;
 	uint32_t textureSheetColumns;
 	uint32_t textureSheetRows;
-	uint32_t paddingTextureSheet;
+	uint32_t textureSheetPlayMode;  ///< TextureSheetPlayMode（0=Loop, 1=Once, 2=PingPong）
 
 	// Pure GPU spawn parameters. CPU transfers only emitter parameters/counts;
 	// particle payloads remain resident on the GPU.
@@ -76,7 +76,7 @@ struct GPUParticleConstants
 	uint32_t spawnSeed;
 	Vector3 initialVelocityMin; float initialLifetimeMin;
 	Vector3 initialVelocityMax; float initialLifetimeMax;
-	Vector3 initialScaleMin; float paddingPure0;
+	Vector3 initialScaleMin; float textureSheetFrameRate;
 	Vector3 initialScaleMax; float paddingPure1;
 	Vector4 initialColorMin;
 	Vector4 initialColorMax;
@@ -208,6 +208,12 @@ public:
 	bool IsPureGPUPath() const { return lastDispatchWasPure_; }
 
 	/**
+	 * @brief スポーン数の倍率を設定する（0..1）
+	 * @note 0 のときはレートもバーストも 0 で渡す。バーストはその間に消化される
+	 */
+	void SetSpawnScale(float scale) { spawnScale_ = scale; }
+
+	/**
 	 * @brief 現在のパーティクル数を取得
 	 * @return パーティクル数
 	 */
@@ -236,6 +242,8 @@ public:
 	bool IsInitialized() const { return initialized_; }
 
 private:
+	float spawnScale_ = 1.0f; // エミッターが毎フレーム設定する。スポーン数の倍率
+
 	/**
 	 * @brief GPU用バッファを作成（パーティクル、定数、レンダリング用）
 	 */

@@ -386,6 +386,10 @@ static std::unique_ptr<ParticleEmitter> LoadEmitter(const json& data)
 	emitter->SetSpawnOnlyWhenMoving(data.value("spawnOnlyWhenMoving", false));
 	emitter->SetMinMoveDistance(minMoveDistance);
 
+	// スケーラビリティ（無ければ無制限・倍率1）
+	emitter->SetCullDistance(data.value("cullDistance", 0.0f));
+	emitter->SetSpawnScale(data.value("spawnScale", 1.0f));
+
 	// ライフサイクル設定
 	emitter->SetDuration(duration);
 	emitter->SetStartDelay(startDelay);
@@ -451,6 +455,11 @@ static std::unique_ptr<ParticleEmitter> LoadEmitter(const json& data)
 				m->SetInitialSpeed(moduleData.value("initialSpeed", 0.0f));
 				m->SetSpawnLocation(static_cast<SpawnLocation>(moduleData.value("spawnLocation", 0)));
 				m->SetArcAngle(moduleData.value("arcAngle", 360.0f));
+				m->SetMeshScale(moduleData.value("meshScale", 1.0f));
+				if (moduleData.contains("meshPath") && moduleData["meshPath"].is_string())
+				{
+					m->SetMeshPath(moduleData["meshPath"].get<std::string>());
+				}
 				emitter->AddModule(std::move(m));
 			}
 			else if (type == "InitialPosition")
@@ -471,6 +480,13 @@ static std::unique_ptr<ParticleEmitter> LoadEmitter(const json& data)
 				float minL = moduleData.value("min", 1.0f);
 				float maxL = moduleData.value("max", 2.0f);
 				emitter->AddModule(std::make_unique<InitialLifetimeModule>(minL, maxL));
+			}
+			else if (type == "InitialCustomData")
+			{
+				auto m = std::make_unique<InitialCustomDataModule>();
+				m->SetRangeX(moduleData.value("minX", 0.0f), moduleData.value("maxX", 0.0f));
+				m->SetRangeY(moduleData.value("minY", 0.0f), moduleData.value("maxY", 0.0f));
+				emitter->AddModule(std::move(m));
 			}
 			else if (type == "InitialVelocity")
 			{
@@ -1236,6 +1252,75 @@ static std::unique_ptr<ParticleEmitter> LoadEmitter(const json& data)
 				renderer->SetEmissiveSettings(settings);
 				renderer->SetEmissiveTexture(emissive.value("texture", ""));
 			}
+			if (rendererData.contains("dissolve"))
+			{
+				const auto& dissolve = rendererData["dissolve"];
+				if (!dissolve.is_object()) return nullptr;
+				DissolveSettings settings;
+				settings.enabled = dissolve.value("enabled", false);
+				settings.startAge = dissolve.value("startAge", settings.startAge);
+				settings.endAge = dissolve.value("endAge", settings.endAge);
+				settings.edgeWidth = dissolve.value("edgeWidth", settings.edgeWidth);
+				settings.edgeIntensity = dissolve.value("edgeIntensity", settings.edgeIntensity);
+				settings.noiseScale = dissolve.value("noiseScale", settings.noiseScale);
+				settings.randomOffset = dissolve.value("randomOffset", settings.randomOffset);
+				if (dissolve.contains("edgeColor"))
+				{
+					const auto& color = dissolve["edgeColor"];
+					if (!color.is_object()) return nullptr;
+					settings.edgeColor = { color.value("r", settings.edgeColor.x), color.value("g", settings.edgeColor.y), color.value("b", settings.edgeColor.z) };
+				}
+				renderer->SetDissolveSettings(settings);
+				renderer->SetDissolveNoiseTexture(dissolve.value("noiseTexture", ""));
+			}
+			renderer->SetSortByDistance(rendererData.value("sortByDistance", false));
+			if (rendererData.contains("distortion"))
+			{
+				const auto& distortion = rendererData["distortion"];
+				if (!distortion.is_object()) return nullptr;
+				DistortionSettings settings;
+				settings.enabled = distortion.value("enabled", false);
+				const std::string mode = distortion.value("mode", "Radial");
+				if (mode == "NormalMap") settings.mode = DistortionMode::NormalMap;
+				else if (mode == "Radial") settings.mode = DistortionMode::Radial;
+				else return nullptr;
+				settings.strength = distortion.value("strength", settings.strength);
+				renderer->SetDistortionSettings(settings);
+				renderer->SetDistortionTexture(distortion.value("texture", ""));
+			}
+			if (rendererData.contains("softParticle"))
+			{
+				const auto& soft = rendererData["softParticle"];
+				if (!soft.is_object()) return nullptr;
+				SoftParticleSettings settings;
+				settings.enabled = soft.value("enabled", false);
+				settings.distance = soft.value("distance", settings.distance);
+				renderer->SetSoftParticleSettings(settings);
+			}
+			if (rendererData.contains("uvScroll"))
+			{
+				const auto& scroll = rendererData["uvScroll"];
+				if (!scroll.is_object()) return nullptr;
+				UvScrollSettings settings;
+				settings.enabled = scroll.value("enabled", false);
+				settings.speedU = scroll.value("speedU", settings.speedU);
+				settings.speedV = scroll.value("speedV", settings.speedV);
+				renderer->SetUvScrollSettings(settings);
+			}
+			if (rendererData.contains("colorRamp"))
+			{
+				const auto& ramp = rendererData["colorRamp"];
+				if (!ramp.is_object()) return nullptr;
+				ColorRampSettings settings;
+				settings.enabled = ramp.value("enabled", false);
+				const std::string mode = ramp.value("mode", "Multiply");
+				if (mode == "Multiply") settings.mode = ColorRampMode::Multiply;
+				else if (mode == "Replace") settings.mode = ColorRampMode::Replace;
+				else return nullptr;
+				settings.strength = ramp.value("strength", settings.strength);
+				renderer->SetColorRampSettings(settings);
+				renderer->SetColorRampTexture(ramp.value("texture", ""));
+			}
 			if (rendererData.contains("tintColor"))
 			{
 				Vector4 tint;
@@ -1318,6 +1403,8 @@ static void SaveEmitter(const ParticleEmitter& emitter, json& data)
 	// 移動時のみ生成
 	data["spawnOnlyWhenMoving"] = emitter.GetSpawnOnlyWhenMoving();
 	data["minMoveDistance"] = emitter.GetMinMoveDistance();
+	data["cullDistance"] = emitter.GetCullDistance();
+	data["spawnScale"] = emitter.GetSpawnScale();
 
 	// ライフサイクル設定
 	data["duration"] = emitter.GetDuration();
@@ -1370,6 +1457,11 @@ static void SaveEmitter(const ParticleEmitter& emitter, json& data)
 			moduleData["initialSpeed"] = m->GetInitialSpeed();
 			moduleData["spawnLocation"] = static_cast<int>(m->GetSpawnLocation());
 			moduleData["arcAngle"] = m->GetArcAngle();
+			if (m->GetShapeType() == SpawnShapeType::Mesh)
+			{
+				moduleData["meshPath"] = m->GetMeshPath();
+				moduleData["meshScale"] = m->GetMeshScale();
+			}
 		}
 		else if (auto* m = dynamic_cast<const InitialPositionModule*>(module))
 		{
@@ -1382,6 +1474,13 @@ static void SaveEmitter(const ParticleEmitter& emitter, json& data)
 		{
 			moduleData["min"] = m->GetMinLifetime();
 			moduleData["max"] = m->GetMaxLifetime();
+		}
+		else if (auto* m = dynamic_cast<const InitialCustomDataModule*>(module))
+		{
+			moduleData["minX"] = m->GetMinX();
+			moduleData["maxX"] = m->GetMaxX();
+			moduleData["minY"] = m->GetMinY();
+			moduleData["maxY"] = m->GetMaxY();
 		}
 		else if (auto* m = dynamic_cast<const InitialVelocityModule*>(module))
 		{
@@ -1722,6 +1821,54 @@ static void SaveEmitter(const ParticleEmitter& emitter, json& data)
 			{"bloomContribution", emissive.bloomContribution}
 		};
 		data["renderer"]["emissive"]["texture"] = renderer->GetEmissiveTexturePath();
+
+		// Ribbon は未対応なので、Sprite / Mesh のときだけ書く
+		if (renderer->GetType() != RendererType::Ribbon)
+		{
+			const DissolveSettings& dissolve = renderer->GetDissolveSettings();
+			data["renderer"]["dissolve"] = {
+				{"enabled", dissolve.enabled},
+				{"startAge", dissolve.startAge},
+				{"endAge", dissolve.endAge},
+				{"edgeWidth", dissolve.edgeWidth},
+				{"edgeColor", {{"r", dissolve.edgeColor.x}, {"g", dissolve.edgeColor.y}, {"b", dissolve.edgeColor.z}}},
+				{"edgeIntensity", dissolve.edgeIntensity},
+				{"noiseScale", dissolve.noiseScale},
+				{"randomOffset", dissolve.randomOffset},
+				{"noiseTexture", renderer->GetDissolveNoiseTexturePath()}
+			};
+
+			data["renderer"]["sortByDistance"] = renderer->GetSortByDistance();
+
+			const DistortionSettings& distortion = renderer->GetDistortionSettings();
+			data["renderer"]["distortion"] = {
+				{"enabled", distortion.enabled},
+				{"mode", distortion.mode == DistortionMode::NormalMap ? "NormalMap" : "Radial"},
+				{"strength", distortion.strength},
+				{"texture", renderer->GetDistortionTexturePath()}
+			};
+
+			const SoftParticleSettings& soft = renderer->GetSoftParticleSettings();
+			data["renderer"]["softParticle"] = {
+				{"enabled", soft.enabled},
+				{"distance", soft.distance}
+			};
+
+			const UvScrollSettings& scroll = renderer->GetUvScrollSettings();
+			data["renderer"]["uvScroll"] = {
+				{"enabled", scroll.enabled},
+				{"speedU", scroll.speedU},
+				{"speedV", scroll.speedV}
+			};
+
+			const ColorRampSettings& ramp = renderer->GetColorRampSettings();
+			data["renderer"]["colorRamp"] = {
+				{"enabled", ramp.enabled},
+				{"mode", ramp.mode == ColorRampMode::Replace ? "Replace" : "Multiply"},
+				{"strength", ramp.strength},
+				{"texture", renderer->GetColorRampTexturePath()}
+			};
+		}
 
 		// Trail(Ribbon)固有の設定
 		if (auto* trailRenderer = dynamic_cast<const TrailRenderer*>(renderer))

@@ -7,11 +7,13 @@
 #include "effects/particle/module/update/UpdateModules.h"
 #include "effects/particle/module/update/AdvancedModules.h"
 #include "effects/particle/module/update/MotionEffectModules.h"
+#include "effects/particle/module/update/TextureSheetModule.h"
 #include "effects/particle/renderer/IRenderer.h"
 #include "effects/particle/renderer/TrailRenderer.h"
 #include "effects/particle/gpu/GPUSimulator.h"
 #include "effects/particle/ParticleManager.h"
 #include "base/DirectXCommon.h"
+#include "manager/scene/CameraManager.h"
 #include <algorithm>
 #include <cmath>
 #include "effects/particle/diagnostics/ParticleDiagnostics.h"
@@ -41,6 +43,24 @@ void ParticleEmitter::Update(float deltaTime, CameraManager* camera)
 	}
 	ApplyDynamicBindings();
 
+	// スポーン倍率。カメラから遠いエミッターは 0（既存の粒子は寿命まで残る）
+	effectiveSpawnScale_ = spawnScale_;
+	if (cullDistance_ > 0.0f && camera && camera->GetActiveCamera())
+	{
+		const Matrix4x4& cameraWorld = camera->GetActiveCamera()->GetWorldMatrix();
+		const float dx = position_.x - cameraWorld.m[3][0];
+		const float dy = position_.y - cameraWorld.m[3][1];
+		const float dz = position_.z - cameraWorld.m[3][2];
+		if (dx * dx + dy * dy + dz * dz > cullDistance_ * cullDistance_)
+		{
+			effectiveSpawnScale_ = 0.0f;
+		}
+	}
+	if (gpuSimulator_)
+	{
+		gpuSimulator_->SetSpawnScale(effectiveSpawnScale_);
+	}
+
 	if (simulationMode_ == SimulationMode::CPU)
 	{
 		UpdateCPU(deltaTime);
@@ -64,6 +84,17 @@ void ParticleEmitter::Update(float deltaTime, CameraManager* camera)
 		{
 			renderer_->SetGPUMode(false, 0, 0);
 			renderer_->SetGPURibbonMode(false, nullptr, nullptr, 0);
+		}
+
+		// CPU経路のUV計算に使うシート分割数。無効なモジュールや無いときは 1,1（シート無し）
+		const auto* sheet = GetModule<TextureSheetModule>();
+		if (sheet && sheet->IsEnabled())
+		{
+			renderer_->SetTextureSheet(sheet->GetColumns(), sheet->GetRows());
+		}
+		else
+		{
+			renderer_->SetTextureSheet(1, 1);
 		}
 		renderer_->Update(particles_, camera);
 	}
@@ -509,6 +540,7 @@ void ParticleEmitter::UpdateCPU(float deltaTime)
 		context.followTarget = followTarget_;
 		context.spawnCount = 0;
 		context.maxParticles = maxParticles_;
+		context.spawnScale = effectiveSpawnScale_;
 
 		// 移動検出
 		bool isMoving = true;
@@ -745,6 +777,7 @@ void ParticleEmitter::UpdateGPUSpawns(float deltaTime)
 		context.followTarget = followTarget_;
 		context.spawnCount = 0;
 		context.maxParticles = maxParticles_;
+		context.spawnScale = effectiveSpawnScale_;
 
 		// 移動検出
 		bool isMoving = true;

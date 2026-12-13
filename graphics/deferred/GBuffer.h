@@ -78,6 +78,20 @@ public:
 	void TransitionDepthToSRV();
 
 	/**
+	 * @brief 深度のリードオンリーDSVのハンドルを取得
+	 * @details 深度テストはしたまま、同じ深度をシェーダーから読むときに使う（パーティクルの Soft Particle など）。
+	 *          深度を TransitionDepthToTestAndSRV() にした間だけバインドできる。
+	 */
+	D3D12_CPU_DESCRIPTOR_HANDLE GetReadOnlyDSVHandle() const { return readOnlyDsvHandle_; }
+
+	/**
+	 * @brief 深度を「深度テスト＋シェーダー読み取り」の状態にする（DEPTH_WRITE から）
+	 * @details 終わったら TransitionDepthFromTestAndSRV() で DEPTH_WRITE へ戻す。
+	 */
+	void TransitionDepthToTestAndSRV();
+	void TransitionDepthFromTestAndSRV();
+
+	/**
 	 * @brief 深度バッファのSRVインデックスを取得
 	 * @return SRVインデックス
 	 */
@@ -118,6 +132,7 @@ private:
 	Microsoft::WRL::ComPtr<ID3D12Resource> depthBuffer_;
 	Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsvDescriptorHeap_;
 	D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle_{};
+	D3D12_CPU_DESCRIPTOR_HANDLE readOnlyDsvHandle_{};  ///< 深度を読みながらテストするためのDSV（書き込み不可）
 	uint32_t depthSrvIndex_ = 0;
 
 	// フォーマット

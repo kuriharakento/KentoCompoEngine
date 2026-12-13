@@ -199,6 +199,7 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	add(MakeDescriptor("InitialColor", ModulePhase::Spawn, true, {}, { "Color" }));
 	add(MakeDescriptor("InitialScale", ModulePhase::Spawn, true, {}, { "Scale" }));
 	add(MakeDescriptor("InitialRotation", ModulePhase::Spawn, false, {}, { "Rotation" }));
+	add(MakeDescriptor("InitialCustomData", ModulePhase::Spawn, false, {}, { "CustomData" }));
 	add(MakeDescriptor("AssignRibbonId", ModulePhase::Spawn, true, {}, { "RibbonId" }));
 	add(MakeDescriptor("SubEmitter", ModulePhase::Update, false));
 
@@ -214,13 +215,14 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	{
 		descriptors_[lookup_.at(id)].parameters.assign(parameters.begin(), parameters.end());
 	};
-	setParams("SpawnShape", { EnumParameter("shapeType", 0, 0, 5), FloatParameter("innerRadius", 0, 0, 100000), FloatParameter("outerRadius", 1, 0, 100000), Vector3Parameter("boxSize", {1,1,1}), FloatParameter("coneHeight", 1, 0, 100000), Vector3Parameter("lineStart"), Vector3Parameter("lineEnd", {0,1,0}), BoolParameter("emitFromSurface", false), FloatParameter("initialSpeed", 0, -100000, 100000), EnumParameter("spawnLocation", 0, 0, 2), FloatParameter("arcAngle", 360, 0, 360) });
+	setParams("SpawnShape", { EnumParameter("shapeType", 0, 0, 6), FloatParameter("innerRadius", 0, 0, 100000), FloatParameter("outerRadius", 1, 0, 100000), Vector3Parameter("boxSize", {1,1,1}), FloatParameter("coneHeight", 1, 0, 100000), Vector3Parameter("lineStart"), Vector3Parameter("lineEnd", {0,1,0}), BoolParameter("emitFromSurface", false), FloatParameter("initialSpeed", 0, -100000, 100000), EnumParameter("spawnLocation", 0, 0, 2), FloatParameter("arcAngle", 360, 0, 360) });
 	setParams("InitialPosition", { Vector3Parameter("min"), Vector3Parameter("max") });
 	setParams("InitialVelocity", { Vector3Parameter("min"), Vector3Parameter("max") });
 	setParams("InitialLifetime", { FloatParameter("min", 1, 0.001f, 100000), FloatParameter("max", 1, 0.001f, 100000) });
 	setParams("InitialColor", { Vector4Parameter("min"), Vector4Parameter("max") });
 	setParams("InitialScale", { Vector3Parameter("min", {1,1,1}), Vector3Parameter("max", {1,1,1}) });
 	setParams("InitialRotation", { Vector3Parameter("minAngle"), Vector3Parameter("maxAngle") });
+	setParams("InitialCustomData", { FloatParameter("minX", 0, -100000, 100000), FloatParameter("maxX", 0, -100000, 100000), FloatParameter("minY", 0, -100000, 100000), FloatParameter("maxY", 0, -100000, 100000) });
 	setParams("AssignRibbonId", { UIntParameter("groupCount", 1, 1, 65536) });
 	setParams("SubEmitter", { ComplexParameter("configs", ModuleParameterType::StructArray) });
 	setParams("Gravity", { Vector3Parameter("min", {0,-9.8f,0}), Vector3Parameter("max", {0,-9.8f,0}) });
@@ -266,7 +268,7 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	KCE_MODULE_FACTORY("SpawnShape", SpawnShapeModule); KCE_MODULE_FACTORY("InitialPosition", InitialPositionModule);
 	KCE_MODULE_FACTORY("InitialVelocity", InitialVelocityModule); KCE_MODULE_FACTORY("InitialLifetime", InitialLifetimeModule);
 	KCE_MODULE_FACTORY("InitialColor", InitialColorModule); KCE_MODULE_FACTORY("InitialScale", InitialScaleModule);
-	KCE_MODULE_FACTORY("InitialRotation", InitialRotationModule); KCE_MODULE_FACTORY("AssignRibbonId", AssignRibbonIdModule);
+	KCE_MODULE_FACTORY("InitialRotation", InitialRotationModule); KCE_MODULE_FACTORY("InitialCustomData", InitialCustomDataModule); KCE_MODULE_FACTORY("AssignRibbonId", AssignRibbonIdModule);
 	KCE_MODULE_FACTORY("SubEmitter", SubEmitterModule); KCE_MODULE_FACTORY("Gravity", GravityModule);
 	KCE_MODULE_FACTORY("Drag", DragModule); KCE_MODULE_FACTORY("ColorFade", ColorFadeModule);
 	KCE_MODULE_FACTORY("ScaleOverLifetime", ScaleOverLifetimeModule); KCE_MODULE_FACTORY("RotationOverLifetime", RotationOverLifetimeModule);

@@ -141,6 +141,44 @@ void RenderTexture::EndRender() {
     }
 }
 
+void RenderTexture::CopyFrom(RenderTexture& source)
+{
+    if (!texture_ || !source.texture_ || this == &source) return;
+
+    auto* commandList = dxCommon_->GetCommandList();
+    const D3D12_RESOURCE_STATES sourceState = source.currentState_;
+
+    // コピー元とコピー先をコピー用の状態にする
+    D3D12_RESOURCE_BARRIER toCopy[2] = {};
+    UINT toCopyCount = 0;
+    if (sourceState != D3D12_RESOURCE_STATE_COPY_SOURCE)
+    {
+        toCopy[toCopyCount++] = CD3DX12_RESOURCE_BARRIER::Transition(
+            source.texture_.Get(), sourceState, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    }
+    if (currentState_ != D3D12_RESOURCE_STATE_COPY_DEST)
+    {
+        toCopy[toCopyCount++] = CD3DX12_RESOURCE_BARRIER::Transition(
+            texture_.Get(), currentState_, D3D12_RESOURCE_STATE_COPY_DEST);
+    }
+    if (toCopyCount > 0) commandList->ResourceBarrier(toCopyCount, toCopy);
+
+    commandList->CopyResource(texture_.Get(), source.texture_.Get());
+
+    // コピー元は元の状態へ、コピー先は読める状態へ
+    D3D12_RESOURCE_BARRIER fromCopy[2] = {};
+    UINT fromCopyCount = 0;
+    if (sourceState != D3D12_RESOURCE_STATE_COPY_SOURCE)
+    {
+        fromCopy[fromCopyCount++] = CD3DX12_RESOURCE_BARRIER::Transition(
+            source.texture_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, sourceState);
+    }
+    fromCopy[fromCopyCount++] = CD3DX12_RESOURCE_BARRIER::Transition(
+        texture_.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    commandList->ResourceBarrier(fromCopyCount, fromCopy);
+    currentState_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+}
+
 void RenderTexture::PreDrawForImGui()
 {
     if (currentState_ != D3D12_RESOURCE_STATE_RENDER_TARGET)

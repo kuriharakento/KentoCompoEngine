@@ -51,11 +51,11 @@ cbuffer Constants : register(b0)
     float4x4 emitterWorld;
 
 	// 旧モジュール用の定数はモジュールプログラムに置き換えたので消した
-    uint hasTextureSheet; uint textureSheetColumns; uint textureSheetRows; uint paddingTextureSheet;
+    uint hasTextureSheet; uint textureSheetColumns; uint textureSheetRows; uint textureSheetPlayMode;
     uint pureGpuEnabled; uint spawnCount; uint spawnSerialBase; uint spawnSeed;
     float3 initialVelocityMin; float initialLifetimeMin;
     float3 initialVelocityMax; float initialLifetimeMax;
-    float3 initialScaleMin; float paddingPure0;
+    float3 initialScaleMin; float textureSheetFrameRate;
     float3 initialScaleMax; float paddingPure1;
     float4 initialColorMin;
     float4 initialColorMax;
@@ -224,10 +224,37 @@ void CSMain(uint3 dtid : SV_DispatchThreadID)
     gRenderParticles[outputIndex].World = world;
     gRenderParticles[outputIndex].color = p.color;
     gRenderParticles[outputIndex].billboard = isBillboard != 0 ? 1u : 0u;
-    gRenderParticles[outputIndex].padding = uint3(0, 0, 0);
+    gRenderParticles[outputIndex].age01 = p.lifetime > 0.0f ? saturate(p.age / p.lifetime) : 1.0f;
+    // 粒子IDのPCGハッシュを0..1にしたもの。ディゾルブのノイズ位置をずらす用
+    uint seedHash = p.id * 747796405u + 2891336453u;
+    seedHash = ((seedHash >> ((seedHash >> 28u) + 4u)) ^ seedHash) * 277803737u;
+    seedHash = (seedHash >> 22u) ^ seedHash;
+    gRenderParticles[outputIndex].seed = (seedHash & 0xFFFFFFu) / 16777216.0f;
+    // GPUシミュレーションにはカスタムデータを書くモジュールが無いので 0 固定
+    gRenderParticles[outputIndex].customData0 = 0.0f;
+    gRenderParticles[outputIndex].customData1 = 0.0f;
 	uint columns = max(textureSheetColumns, 1u);
 	uint rows = max(textureSheetRows, 1u);
-	uint frame = hasTextureSheet != 0 ? p.spriteIndex % (columns * rows) : 0u;
+	// フレーム番号は年齢から決める（GPUシミュレーションは spriteIndex を進めないため）
+	uint totalFrames = columns * rows;
+	uint frameIndex = (uint)(max(p.age, 0.0f) * textureSheetFrameRate);
+	uint frame = 0u;
+	if (hasTextureSheet != 0)
+	{
+		if (textureSheetPlayMode == 1u) // Once
+		{
+			frame = min(frameIndex, totalFrames - 1u);
+		}
+		else if (textureSheetPlayMode == 2u) // PingPong
+		{
+			uint localFrame = frameIndex % totalFrames;
+			frame = ((frameIndex / totalFrames) % 2u == 1u) ? totalFrames - 1u - localFrame : localFrame;
+		}
+		else // Loop
+		{
+			frame = frameIndex % totalFrames;
+		}
+	}
 	float2 uvScale = hasTextureSheet != 0 ? rcp(float2(columns, rows)) : float2(1.0f, 1.0f);
 	float2 uvOffset = float2(frame % columns, frame / columns) * uvScale;
 	gRenderParticles[outputIndex].uvOffsetScale = float4(uvOffset, uvScale);

@@ -3,6 +3,9 @@ struct VertexShaderOutput
     float4 position : SV_POSITION;
     float2 texcoord : TEXCOORD0;
     float4 color : COLOR0;
+    float2 dissolve : TEXCOORD1; // x: 正規化年齢, y: 粒子ごとの乱数
+    nointerpolation float2 custom : TEXCOORD3; // 粒子ごとのカスタムデータ (x: ディゾルブ進行度に加算, y: UVスクロール速度に 1+y 倍)
+    nointerpolation float4 sheet : TEXCOORD2; // テクスチャシート (offsetX, offsetY, scaleX, scaleY)。texcoord はセル内の 0..1
 };
 
 // パーティクルのインスタンスデータ（C++側 ParticleGPU と一致）
@@ -13,5 +16,8 @@ struct ParticleForGPU
     float4 color;
     float4 uvOffsetScale; // テクスチャシート用 (offsetX, offsetY, scaleX, scaleY)
     uint billboard;
-    uint3 padding;
+    float age01;
+    float seed;
+    float customData0;
+    float customData1;
 };

@@ -49,5 +49,8 @@ VertexShaderOutput main(VertexShaderInput input, uint instanceId : SV_InstanceID
     output.position = validQuad ? mul(input.position, wvp) : float4(2.0f, 2.0f, 0.0f, 1.0f);
     output.texcoord = input.texxcoord;
     output.color = validQuad ? particle.color : 0.0f;
+    output.dissolve = float2(particle.age01, particle.seed);
+    output.sheet = particle.uvOffsetScale;
+    output.custom = float2(particle.customData0, particle.customData1);
     return output;
 }

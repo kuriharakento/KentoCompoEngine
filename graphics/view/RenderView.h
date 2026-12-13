@@ -102,6 +102,14 @@ public:
 	 */
 	RenderTexture* GetBloomMask() const { return bloomMask_.get(); }
 
+	/**
+	 * @brief シーンカラーの撮影用テクスチャを取得する（無ければ作る）
+	 * @return シーンカラーと同じ大きさ・形式のテクスチャ。所有しない
+	 * @details パーティクルの Distortion が、描画中のシーンを読むために使う。
+	 *          使うビューだけ作るので、使わなければメモリは増えない。
+	 */
+	RenderTexture* EnsureSceneColorGrab();
+
 	uint32_t GetWidth() const { return width_; }
 	uint32_t GetHeight() const { return height_; }
 
@@ -239,6 +247,9 @@ private:
 	std::unique_ptr<RenderTexture> sceneColor_;
 	// 選択的ブルーム用。シーンカラーと同じ大きさ・形式で持つ
 	std::unique_ptr<RenderTexture> bloomMask_;
+	// パーティクルの Distortion 用にシーンカラーを撮るテクスチャ。最初に要求されたときに作る
+	std::unique_ptr<RenderTexture> sceneColorGrab_;
+	DXGI_FORMAT colorFormat_ = kSceneColorFormat;
 	// ポストエフェクトを通した絵（8bit）。掛けるとき（EnsureDisplayOutput）に作る
 	std::unique_ptr<RenderTexture> displayColor_;
 	bool postProcessEnabled_ = false;

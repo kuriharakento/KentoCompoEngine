@@ -184,6 +184,27 @@ void ParticleManager::AdoptEffect(std::unique_ptr<ParticleEffect> effect)
 	effects_.push_back(std::move(effect));
 }
 
+bool ParticleManager::UsesSceneColor() const
+{
+	auto usesDistortion = [](const ParticleEmitter* emitter)
+	{
+		const IRenderer* renderer = emitter ? emitter->GetRenderer() : nullptr;
+		return renderer && renderer->GetType() != RendererType::Ribbon && renderer->GetDistortionSettings().enabled;
+	};
+	for (const auto& effect : effects_)
+	{
+		for (size_t i = 0; i < effect->GetEmitterCount(); ++i)
+		{
+			if (usesDistortion(effect->GetEmitter(i))) return true;
+		}
+	}
+	for (const auto& emitter : emitters_)
+	{
+		if (usesDistortion(emitter.get())) return true;
+	}
+	return false;
+}
+
 void ParticleManager::Draw(const Camera* camera, FrameConstantAllocator* allocator)
 {
 	if (effects_.empty() && emitters_.empty()) return;
@@ -201,6 +222,10 @@ void ParticleManager::Draw(const Camera* camera, FrameConstantAllocator* allocat
 	cameraRotation.m[3][2] = 0.0f;
 	// 板ポリの表面（-Z向き）をカメラへ向ける
 	constants->billboard = MakeRotateYMatrix(std::numbers::pi_v<float>) * cameraRotation;
+	// Soft Particle 用。描画中のレンダラーが参照するグローバルのパイプラインに、パスが深度を設定している
+	constants->invProjection = Inverse(camera->GetProjectionMatrix());
+	constants->hasSceneDepth = (GetInstance() && GetInstance()->GetPipelineManager() && GetInstance()->GetPipelineManager()->HasSceneDepth()) ? 1u : 0u;
+	constants->hasSceneColor = (GetInstance() && GetInstance()->GetPipelineManager() && GetInstance()->GetPipelineManager()->HasSceneColor()) ? 1u : 0u;
 	// ここで作ったビュー定数は、描く間だけ引数でレンダラーへ渡す。メンバに置くと、別に作った ParticleManager の
 	// レンダラーがグローバルの方の値を読んでしまうため
 	const D3D12_GPU_VIRTUAL_ADDRESS viewConstants = allocation.gpuAddress;

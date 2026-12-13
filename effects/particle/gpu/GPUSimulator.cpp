@@ -819,7 +819,8 @@ void GPUSimulator::UpdateConstantBuffer(float deltaTime, const std::vector<std::
 		constantData_->hasTextureSheet = 0;
 		constantData_->textureSheetColumns = 1;
 		constantData_->textureSheetRows = 1;
-		constantData_->paddingTextureSheet = 0;
+		constantData_->textureSheetPlayMode = 0;
+		constantData_->textureSheetFrameRate = 0.0f;
 		constantData_->pureGpuEnabled = pureGpuDispatch_ ? 1u : 0u;
 		constantData_->spawnCount = 0;
 		constantData_->spawnSerialBase = 0;
@@ -869,11 +870,11 @@ void GPUSimulator::UpdateConstantBuffer(float deltaTime, const std::vector<std::
 			if (!module->IsEnabled()) continue;
 			if (auto* m = dynamic_cast<SpawnRateModule*>(module.get()))
 			{
-				constantData_->gpuSpawnRate += (std::max)(0.0f, m->GetRate());
+				constantData_->gpuSpawnRate += (std::max)(0.0f, m->GetRate()) * spawnScale_;
 			}
 			else if (auto* m = dynamic_cast<SpawnBurstModule*>(module.get()))
 			{
-				constantData_->gpuBurstCount = m->GetCount();
+				constantData_->gpuBurstCount = static_cast<uint32_t>(std::lround(static_cast<float>(m->GetCount()) * spawnScale_));
 				constantData_->gpuBurstInterval = m->GetInterval();
 				constantData_->gpuBurstDelay = m->GetDelay();
 				constantData_->gpuBurstLoops = m->GetLoops();
@@ -883,6 +884,8 @@ void GPUSimulator::UpdateConstantBuffer(float deltaTime, const std::vector<std::
 				constantData_->hasTextureSheet = 1;
 				constantData_->textureSheetColumns = (std::max)(1u, m->GetColumns());
 				constantData_->textureSheetRows = (std::max)(1u, m->GetRows());
+				constantData_->textureSheetPlayMode = static_cast<uint32_t>(m->GetPlayMode());
+				constantData_->textureSheetFrameRate = (std::max)(0.0f, m->GetFrameRate());
 			}
 			else if (auto* m = dynamic_cast<InitialVelocityModule*>(module.get()))
 			{

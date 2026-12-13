@@ -87,7 +87,17 @@ void ParticlePipelineManager::CreateRootSignature()
 	// RootParameter作成（4つのルートパラメータを設定）
 	D3D12_DESCRIPTOR_RANGE emissiveRange = descriptorRange[0];
 	emissiveRange.BaseShaderRegister = 1;
-	D3D12_ROOT_PARAMETER rootParameters[6] = {};
+	D3D12_DESCRIPTOR_RANGE dissolveNoiseRange = descriptorRange[0];
+	dissolveNoiseRange.BaseShaderRegister = 2;
+	D3D12_DESCRIPTOR_RANGE colorRampRange = descriptorRange[0];
+	colorRampRange.BaseShaderRegister = 3;
+	D3D12_DESCRIPTOR_RANGE sceneDepthRange = descriptorRange[0];
+	sceneDepthRange.BaseShaderRegister = 4;
+	D3D12_DESCRIPTOR_RANGE sceneColorRange = descriptorRange[0];
+	sceneColorRange.BaseShaderRegister = 5;
+	D3D12_DESCRIPTOR_RANGE distortionTextureRange = descriptorRange[0];
+	distortionTextureRange.BaseShaderRegister = 6;
+	D3D12_ROOT_PARAMETER rootParameters[13] = {};
 	// マテリアル用CBV（PixelShaderで使用）
 	rootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
 	rootParameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
@@ -119,6 +129,46 @@ void ParticlePipelineManager::CreateRootSignature()
 	rootParameters[kRootParamViewConstants].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
 	rootParameters[kRootParamViewConstants].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
 	rootParameters[kRootParamViewConstants].Descriptor.ShaderRegister = 0;
+
+	// ディゾルブ用ノイズテクスチャ（PixelShaderで使用）
+	rootParameters[kRootParamDissolveNoise].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParameters[kRootParamDissolveNoise].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParameters[kRootParamDissolveNoise].DescriptorTable.pDescriptorRanges = &dissolveNoiseRange;
+	rootParameters[kRootParamDissolveNoise].DescriptorTable.NumDescriptorRanges = 1;
+
+	// UVスクロールとカラーランプの設定（PixelShaderで使用）
+	rootParameters[kRootParamLookConstants].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+	rootParameters[kRootParamLookConstants].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParameters[kRootParamLookConstants].Descriptor.ShaderRegister = 2;
+
+	// カラーランプ用テクスチャ（PixelShaderで使用）
+	rootParameters[kRootParamColorRamp].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParameters[kRootParamColorRamp].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParameters[kRootParamColorRamp].DescriptorTable.pDescriptorRanges = &colorRampRange;
+	rootParameters[kRootParamColorRamp].DescriptorTable.NumDescriptorRanges = 1;
+
+	// ビュー定数をピクセルシェーダーにも見せる（Soft Particle の逆射影行列など）。VS の b0 と同じバッファを結ぶ
+	rootParameters[kRootParamSceneView].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+	rootParameters[kRootParamSceneView].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParameters[kRootParamSceneView].Descriptor.ShaderRegister = 3;
+
+	// シーン深度（PixelShaderで使用）
+	rootParameters[kRootParamSceneDepth].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParameters[kRootParamSceneDepth].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParameters[kRootParamSceneDepth].DescriptorTable.pDescriptorRanges = &sceneDepthRange;
+	rootParameters[kRootParamSceneDepth].DescriptorTable.NumDescriptorRanges = 1;
+
+	// 撮影したシーンカラー（PixelShaderで使用）
+	rootParameters[kRootParamSceneColor].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParameters[kRootParamSceneColor].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParameters[kRootParamSceneColor].DescriptorTable.pDescriptorRanges = &sceneColorRange;
+	rootParameters[kRootParamSceneColor].DescriptorTable.NumDescriptorRanges = 1;
+
+	// Distortion の NormalMap 用テクスチャ（PixelShaderで使用）
+	rootParameters[kRootParamDistortionTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParameters[kRootParamDistortionTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+	rootParameters[kRootParamDistortionTexture].DescriptorTable.pDescriptorRanges = &distortionTextureRange;
+	rootParameters[kRootParamDistortionTexture].DescriptorTable.NumDescriptorRanges = 1;
 
 	// サンプラーの設定
 	D3D12_STATIC_SAMPLER_DESC staticSamplers[1] = {};

@@ -3,6 +3,7 @@
 #include "effects/particle/ParticleManager.h"
 #include "manager/effect/ParticlePipelineManager.h"
 #include "manager/scene/CameraManager.h"
+#include "base/Camera.h"
 #include "manager/system/SrvManager.h"
 #include "manager/graphics/TextureManager.h"
 #include "base/DirectXCommon.h"
@@ -24,6 +25,16 @@ SpriteRenderer::~SpriteRenderer()
 		materialResource_->Unmap(0, nullptr);
 		materialResource_.Reset();
 	}
+	if (dissolveResource_)
+	{
+		dissolveResource_->Unmap(0, nullptr);
+		dissolveResource_.Reset();
+	}
+	if (lookResource_)
+	{
+		lookResource_->Unmap(0, nullptr);
+		lookResource_.Reset();
+	}
 	vertexResource_.Reset();
 
 	// SRV解放
@@ -42,6 +53,9 @@ void SpriteRenderer::Initialize(const std::string& texturePath)
 	TextureManager::GetInstance()->LoadTexture(path);
 	TextureManager::GetInstance()->TryGetTextureIndexByFilePath(path, textureIndex_);
 	SetEmissiveTexture("");
+	SetDissolveNoiseTexture("");
+	SetColorRampTexture("");
+	SetDistortionTexture("");
 
 	auto* pm = ParticleManager::GetInstance();
 	InitializeBuffers(pm->GetDxCommon(), pm->GetSrvManager());
@@ -62,6 +76,16 @@ void SpriteRenderer::InitializeBuffers(DirectXCommon* dxCommon, SrvManager* srvM
 	materialData_->color = Vector4(1.0f, 1.0f, 1.0f, 1.0f);
 	materialData_->uvTransform = MakeIdentity4x4();
 	materialData_->enableLighting = false;
+
+	// ディゾルブ定数（b1）。毎フレーム Draw で書き換える
+	dissolveResource_ = dxCommon->CreateBufferResource(sizeof(DissolveConstants));
+	dissolveResource_->Map(0, nullptr, reinterpret_cast<void**>(&dissolveData_));
+	*dissolveData_ = MakeDissolveConstants(dissolveSettings_, false);
+
+	// UVスクロール／カラーランプ定数（b2）。毎フレーム Draw で書き換える
+	lookResource_ = dxCommon->CreateBufferResource(sizeof(LookConstants));
+	lookResource_->Map(0, nullptr, reinterpret_cast<void**>(&lookData_));
+	*lookData_ = MakeLookConstants(uvScrollSettings_, colorRampSettings_, false, softParticleSettings_, distortionSettings_, false);
 
 	// TRIANGLE_STRIP用の4頂点（順序: 左上, 右上, 左下, 右下）
 	std::vector<VertexData> vertices = {
@@ -113,12 +137,21 @@ void SpriteRenderer::Update(const std::vector<Particle>& particles, CameraManage
 		return;
 	}
 
-	(void)camera; // ビルボードとViewProjectionは描画時のビュー定数で合成する
-
+	// ビルボードとViewProjectionは描画時のビュー定数で合成する。ここでカメラを使うのは距離ソートのときだけ
 	instanceCount_ = 0;
-	for (const auto& particle : particles)
+	const std::vector<SortKey>* order = nullptr;
+	if (sortByDistance_ && camera && camera->GetActiveCamera())
+	{
+		const Matrix4x4& cameraWorld = camera->GetActiveCamera()->GetWorldMatrix();
+		order = &BuildBackToFrontOrder(particles,
+			{ cameraWorld.m[3][0], cameraWorld.m[3][1], cameraWorld.m[3][2] },
+			{ cameraWorld.m[2][0], cameraWorld.m[2][1], cameraWorld.m[2][2] });
+	}
+	const size_t count = order ? order->size() : particles.size();
+	for (size_t i = 0; i < count; ++i)
 	{
 		if (instanceCount_ >= kMaxParticles) break;
+		const Particle& particle = order ? particles[(*order)[i].index] : particles[i];
 		if (!particle.IsAlive()) continue;
 
 		UpdateInstanceData(particle);
@@ -146,6 +179,51 @@ void SpriteRenderer::SetEmissiveTexture(const std::string& texturePath)
 	emissiveTextureIndex_ = TextureManager::GetInstance()->GetLinearTextureIndexByFilePath(path);
 }
 
+void SpriteRenderer::SetDissolveNoiseTexture(const std::string& texturePath)
+{
+	dissolveNoiseTexturePath_ = texturePath;
+	auto* textures = TextureManager::GetInstance();
+	// 未指定や読み込み失敗のときは、無発光テクスチャを仮に結んでシェーダー内のノイズに任せる
+	const std::string fallback = "./Resources/textures/emissive_black_1x1.png";
+	hasDissolveNoiseTexture_ = !texturePath.empty() && textures->CheckTextureExists(texturePath);
+	const std::string path = hasDissolveNoiseTexture_ ? texturePath : fallback;
+	textures->LoadTextureLinear(path);
+	dissolveNoiseTextureIndex_ = textures->GetLinearTextureIndexByFilePath(path);
+}
+
+void SpriteRenderer::SetColorRampTexture(const std::string& texturePath)
+{
+	colorRampTexturePath_ = texturePath;
+	auto* textures = TextureManager::GetInstance();
+	// ランプは色なのでベーステクスチャと同じ読み方（sRGB）で読む。失敗時は無発光テクスチャを仮に結んで無効にする
+	uint32_t index = SrvManager::kInvalidSrvIndex;
+	hasColorRampTexture_ = false;
+	if (!texturePath.empty())
+	{
+		textures->LoadTexture(texturePath);
+		hasColorRampTexture_ = textures->TryGetTextureIndexByFilePath(texturePath, index);
+	}
+	if (!hasColorRampTexture_)
+	{
+		const std::string fallback = "./Resources/textures/emissive_black_1x1.png";
+		textures->LoadTextureLinear(fallback);
+		index = textures->GetLinearTextureIndexByFilePath(fallback);
+	}
+	colorRampTextureIndex_ = index;
+}
+
+void SpriteRenderer::SetDistortionTexture(const std::string& texturePath)
+{
+	distortionTexturePath_ = texturePath;
+	auto* textures = TextureManager::GetInstance();
+	// 法線マップは数値なので線形で読む。未指定や失敗のときは、無発光テクスチャを仮に結んで Radial として動かす
+	const std::string fallback = "./Resources/textures/emissive_black_1x1.png";
+	hasDistortionTexture_ = !texturePath.empty() && textures->CheckTextureExists(texturePath);
+	const std::string path = hasDistortionTexture_ ? texturePath : fallback;
+	textures->LoadTextureLinear(path);
+	distortionTextureIndex_ = textures->GetLinearTextureIndexByFilePath(path);
+}
+
 void SpriteRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants)
 {
 	const uint32_t particleSrvIndex = isGPUMode_ ? gpuSrvIndex_ : instancingSrvIndex_;
@@ -164,6 +242,12 @@ void SpriteRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12
 	uint32_t drawCount = isGPUMode_ ? gpuParticleCount_ : instanceCount_;
 	if (drawCount == 0) return;
 	if (viewConstants == 0) return;
+	if (!dissolveResource_ || !srvManager->IsAllocated(dissolveNoiseTextureIndex_)) return;
+	if (!lookResource_ || !srvManager->IsAllocated(colorRampTextureIndex_) || !srvManager->IsAllocated(distortionTextureIndex_)) return;
+
+	// ディゾルブ設定をGPUへ
+	*dissolveData_ = MakeDissolveConstants(dissolveSettings_, hasDissolveNoiseTexture_);
+	*lookData_ = MakeLookConstants(uvScrollSettings_, colorRampSettings_, hasColorRampTexture_, softParticleSettings_, distortionSettings_, hasDistortionTexture_);
 
 	// コマンドリスト取得
 	auto commandList = dxCommon->GetCommandList();
@@ -190,6 +274,18 @@ void SpriteRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12
 	// テクスチャ (Slot 2)
 	commandList->SetGraphicsRootDescriptorTable(2, srvManager->GetGPUDescriptorHandle(textureIndex_));
 	commandList->SetGraphicsRootDescriptorTable(4, srvManager->GetGPUDescriptorHandle(emissiveTextureIndex_));
+	commandList->SetGraphicsRootConstantBufferView(ParticlePipelineManager::kRootParamDissolveConstants, dissolveResource_->GetGPUVirtualAddress());
+	commandList->SetGraphicsRootDescriptorTable(ParticlePipelineManager::kRootParamDissolveNoise, srvManager->GetGPUDescriptorHandle(dissolveNoiseTextureIndex_));
+	commandList->SetGraphicsRootConstantBufferView(ParticlePipelineManager::kRootParamLookConstants, lookResource_->GetGPUVirtualAddress());
+	commandList->SetGraphicsRootDescriptorTable(ParticlePipelineManager::kRootParamColorRamp, srvManager->GetGPUDescriptorHandle(colorRampTextureIndex_));
+	// ビュー定数をPSにも結ぶ。シーン深度が無いビューでは、無発光テクスチャを仮に結んでPS側で無効にする（hasSceneDepth=0）
+	commandList->SetGraphicsRootConstantBufferView(ParticlePipelineManager::kRootParamSceneView, viewConstants);
+	const uint32_t sceneDepthIndex = pipelineManager->HasSceneDepth() ? pipelineManager->GetSceneDepthSrvIndex() : emissiveTextureIndex_;
+	commandList->SetGraphicsRootDescriptorTable(ParticlePipelineManager::kRootParamSceneDepth, srvManager->GetGPUDescriptorHandle(sceneDepthIndex));
+	// 撮影したシーンカラー。無いビューでは無発光テクスチャを仮に結び、PS側で無効にする（hasSceneColor=0）
+	const uint32_t sceneColorIndex = pipelineManager->HasSceneColor() ? pipelineManager->GetSceneColorSrvIndex() : emissiveTextureIndex_;
+	commandList->SetGraphicsRootDescriptorTable(ParticlePipelineManager::kRootParamSceneColor, srvManager->GetGPUDescriptorHandle(sceneColorIndex));
+	commandList->SetGraphicsRootDescriptorTable(ParticlePipelineManager::kRootParamDistortionTexture, srvManager->GetGPUDescriptorHandle(distortionTextureIndex_));
 
 	// インスタンシングデータ (Slot 1 - VertexShader用)
 	commandList->SetGraphicsRootDescriptorTable(1, srvManager->GetGPUDescriptorHandle(particleSrvIndex));
@@ -224,8 +320,12 @@ void SpriteRenderer::UpdateInstanceData(const Particle& particle)
 	{
 		instancingData_[instanceCount_].world = worldMatrix;
 		instancingData_[instanceCount_].color = particle.color;
-		instancingData_[instanceCount_].uvOffsetScale = { 0.0f, 0.0f, 1.0f, 1.0f };
+		instancingData_[instanceCount_].uvOffsetScale = MakeSheetUvOffsetScale(particle.spriteIndex, sheetColumns_, sheetRows_);
 		instancingData_[instanceCount_].billboard = isBillboard_ ? 1u : 0u;
+		instancingData_[instanceCount_].age01 = (std::clamp)(particle.NormalizedAge(), 0.0f, 1.0f);
+		instancingData_[instanceCount_].seed = ParticleSeed01(particle.id);
+		instancingData_[instanceCount_].customData0 = particle.customData0;
+		instancingData_[instanceCount_].customData1 = particle.customData1;
 	}
 }
 } // namespace KCE

@@ -59,6 +59,14 @@ public:
     void EndRender();
 
     /**
+     * @brief 別のレンダーテクスチャの中身をコピーして、シェーダーで読める状態にする
+     * @param source コピー元。コピー後は元の状態に戻す。大きさと形式は同じであること
+     * @details Distortion のように、描画中のシーンカラーを読みたいときの撮影用。
+     *          コピー先は PIXEL_SHADER_RESOURCE になる。
+     */
+    void CopyFrom(RenderTexture& source);
+
+    /**
      * @brief ImGui用の描画前処理
      */
 	void PreDrawForImGui();

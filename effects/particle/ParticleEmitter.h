@@ -36,6 +36,7 @@ struct ParticleContext
 	Transform* followTarget = nullptr;
 	uint32_t spawnCount = 0;
 	uint32_t maxParticles = 1000;
+	float spawnScale = 1.0f; // スポーン数の倍率(0..1)。0 のときスポーンモジュールは何もしない
 	const ModuleParameterStore* parameters = nullptr;
 };
 
@@ -149,6 +150,20 @@ public:
 	// 移動時のみパーティクル生成
 	void SetSpawnOnlyWhenMoving(bool enable) { spawnOnlyWhenMoving_ = enable; }
 	bool GetSpawnOnlyWhenMoving() const { return spawnOnlyWhenMoving_; }
+
+	/**
+	 * @brief スポーンを止めるカメラからの距離を設定する
+	 * @param distance エミッター位置とカメラの距離(m)。0 以下で無制限。既存の粒子は寿命まで残る
+	 */
+	void SetCullDistance(float distance) { cullDistance_ = (std::max)(distance, 0.0f); }
+	float GetCullDistance() const { return cullDistance_; }
+
+	/**
+	 * @brief スポーン数の倍率を設定する（品質設定用）
+	 * @param scale 0..1。範囲外は丸める
+	 */
+	void SetSpawnScale(float scale) { spawnScale_ = (std::clamp)(scale, 0.0f, 1.0f); }
+	float GetSpawnScale() const { return spawnScale_; }
 	void SetMinMoveDistance(float distance) { minMoveDistance_ = distance; }
 	float GetMinMoveDistance() const { return minMoveDistance_; }
 
@@ -293,5 +308,10 @@ private:
 	float minMoveDistance_ = 0.05f;                 ///< 生成に必要な最小移動距離
 	Vector3 previousPosition_ = {};                 ///< 前フレームの位置
 	bool hasPreviousPosition_ = false;              ///< 前フレームの位置が有効か
+
+	//===== スケーラビリティ =====//
+	float cullDistance_ = 0.0f;                     ///< この距離より遠いとスポーンしない。0 以下で無制限
+	float spawnScale_ = 1.0f;                       ///< スポーン数の倍率(設定値)
+	float effectiveSpawnScale_ = 1.0f;              ///< 距離カリング込みの今フレームの倍率
 };
 } // namespace KCE

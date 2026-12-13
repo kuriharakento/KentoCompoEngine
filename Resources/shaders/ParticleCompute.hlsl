@@ -65,7 +65,7 @@ cbuffer Constants : register(b0)
 	uint hasTextureSheet;
 	uint textureSheetColumns;
 	uint textureSheetRows;
-	uint paddingTextureSheet;
+	uint textureSheetPlayMode;
 
     uint pureGpuEnabled;
     uint spawnCount;
@@ -73,7 +73,7 @@ cbuffer Constants : register(b0)
     uint spawnSeed;
     float3 initialVelocityMin; float initialLifetimeMin;
     float3 initialVelocityMax; float initialLifetimeMax;
-    float3 initialScaleMin; float paddingPure0;
+    float3 initialScaleMin; float textureSheetFrameRate;
     float3 initialScaleMax; float paddingPure1;
     float4 initialColorMin;
     float4 initialColorMax;

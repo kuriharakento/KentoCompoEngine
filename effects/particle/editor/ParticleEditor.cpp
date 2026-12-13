@@ -803,6 +803,7 @@ namespace
 			{ "InitialColor",         { "Initial", "初期カラー（RGBA）を範囲指定で設定する" } },
 			{ "InitialScale",         { "Initial", "初期サイズを範囲指定で設定する" } },
 			{ "InitialRotation",      { "Initial", "初期回転角を範囲指定で設定する" } },
+			{ "InitialCustomData",    { "Initial", "粒子ごとのカスタム値(X,Y)を範囲指定で設定する。ディゾルブ/UVスクロールの粒子ごとの差に使う" } },
 			{ "RadialVelocity",       { "Initial", "エミッター中心から放射状の速度を与える（爆発など）" } },
 			{ "AssignRibbonId",       { "Ribbon / Texture", "複数トレイル用にRibbonIdを割り当てる" } },
 			{ "RibbonInterpolation",  { "Ribbon / Texture", "リボンの間隔が開きすぎないよう補間点を生成する" } },
@@ -1653,6 +1654,23 @@ void ParticleEditor::DrawEmitterPanel()
 		}
 	}
 
+	//===== スケーラビリティ =====//
+	if (ImGui::CollapsingHeader("Scalability"))
+	{
+		float cullDistance = emitter->GetCullDistance();
+		if (ImGui::DragFloat("Cull Distance", &cullDistance, 0.5f, 0.0f, 10000.0f, "%.1f m"))
+		{
+			emitter->SetCullDistance(cullDistance);
+		}
+		ImGui::SetItemTooltip("エミッター位置がカメラからこの距離より遠いとスポーンしない。0で無制限。既存の粒子は寿命まで残る");
+		float spawnScale = emitter->GetSpawnScale();
+		if (ImGui::SliderFloat("Spawn Scale", &spawnScale, 0.0f, 1.0f))
+		{
+			emitter->SetSpawnScale(spawnScale);
+		}
+		ImGui::SetItemTooltip("スポーン数の倍率（品質設定用）。レートとバーストの数に掛かる");
+	}
+
 	//===== 追従・GPUイベント =====//
 	if (ImGui::CollapsingHeader("Follow / GPU Events"))
 	{
@@ -2151,9 +2169,9 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	}
 	else if (auto* m = dynamic_cast<SpawnShapeModule*>(module))
 	{
-		const char* shapeTypes[] = { "Point", "Sphere", "Circle", "Box", "Cone", "Line" };
+		const char* shapeTypes[] = { "Point", "Sphere", "Circle", "Box", "Cone", "Line", "Mesh" };
 		int shape = static_cast<int>(m->GetShapeType());
-		if (ImGui::Combo("Shape Type", &shape, shapeTypes, 6))
+		if (ImGui::Combo("Shape Type", &shape, shapeTypes, 7))
 		{
 			m->SetShapeType(static_cast<SpawnShapeType>(shape));
 		}
@@ -2198,6 +2216,25 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 			float coneHeight = m->GetConeHeight();
 			if (ImGui::DragFloat("Cone Height", &coneHeight, 0.1f, 0.0f, 100.0f)) { m->SetConeHeight(coneHeight); }
 		}
+		if (currentShape == SpawnShapeType::Mesh)
+		{
+			// 読み込みは重いので、Enter で確定したときだけ読む
+			static char meshPathBuffer[260] = {};
+			static const SpawnShapeModule* editingModule = nullptr;
+			if (editingModule != m)
+			{
+				strncpy_s(meshPathBuffer, m->GetMeshPath().c_str(), _TRUNCATE);
+				editingModule = m;
+			}
+			if (ImGui::InputText("Model Path", meshPathBuffer, sizeof(meshPathBuffer), ImGuiInputTextFlags_EnterReturnsTrue))
+			{
+				m->SetMeshPath(meshPathBuffer);
+			}
+			ImGui::SetItemTooltip("モデルのパス（例: ./Resources/models/xxx/xxx.obj）。Enterで読み込む。表面から出る。CPUシミュレーションだけ対応");
+			ImGui::Text("Triangles: %zu", m->GetMeshTriangleCount());
+			float meshScale = m->GetMeshScale();
+			if (ImGui::DragFloat("Mesh Scale", &meshScale, 0.01f, 0.001f, 1000.0f)) { m->SetMeshScale(meshScale); }
+		}
 		if (currentShape == SpawnShapeType::Line)
 		{
 			Vector3 lineStart = m->GetLineStart();
@@ -2220,6 +2257,19 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 		float initialSpeed = m->GetInitialSpeed();
 		if (ImGui::DragFloat("Initial Speed", &initialSpeed, 0.1f, 0.0f, 100.0f)) { m->SetInitialSpeed(initialSpeed); }
 		ImGui::SetItemTooltip("形状に沿って外向きに与える初速");
+	}
+	else if (auto* m = dynamic_cast<InitialCustomDataModule*>(module))
+	{
+		float minX = m->GetMinX();
+		float maxX = m->GetMaxX();
+		float minY = m->GetMinY();
+		float maxY = m->GetMaxY();
+		if (ImGui::DragFloat("Min X", &minX, 0.01f)) { m->SetRangeX(minX, maxX); }
+		if (ImGui::DragFloat("Max X", &maxX, 0.01f)) { m->SetRangeX(minX, maxX); }
+		ImGui::SetItemTooltip("X: ディゾルブの進行度に加える値（0..1の年齢に足す）");
+		if (ImGui::DragFloat("Min Y", &minY, 0.01f)) { m->SetRangeY(minY, maxY); }
+		if (ImGui::DragFloat("Max Y", &maxY, 0.01f)) { m->SetRangeY(minY, maxY); }
+		ImGui::SetItemTooltip("Y: UVスクロール速度に (1+Y) 倍で掛ける。0で変化なし");
 	}
 	else if (auto* m = dynamic_cast<InitialRotationModule*>(module))
 	{
@@ -2723,6 +2773,103 @@ void ParticleEditor::DrawRendererPanel()
 					renderer->SetEmissiveTexture(emissivePathBuffer);
 				}
 				ImGui::TextDisabled("Linear color; empty or load failure uses black.");
+			}
+
+			// Ribbon は未対応。Sprite / Mesh のときだけ出す
+			if (renderer->GetType() != RendererType::Ribbon)
+			{
+				bool sortByDistance = renderer->GetSortByDistance();
+				if (ImGui::Checkbox("Sort By Distance", &sortByDistance)) renderer->SetSortByDistance(sortByDistance);
+				ImGui::TextDisabled("Back-to-front. CPU simulation only. Not needed for additive blends.");
+
+				ImGui::SeparatorText("Soft Particle");
+				SoftParticleSettings soft = renderer->GetSoftParticleSettings();
+				bool softChanged = ImGui::Checkbox("Enabled##SoftParticle", &soft.enabled);
+				softChanged |= ImGui::DragFloat("Fade Distance##SoftParticle", &soft.distance, 0.01f, kSoftParticleMinDistance, kSoftParticleMaxDistance);
+				if (softChanged) renderer->SetSoftParticleSettings(soft);
+				ImGui::TextDisabled("Fades near walls/floors using scene depth. No effect in views without scene depth.");
+
+				ImGui::SeparatorText("Distortion");
+				DistortionSettings distortion = renderer->GetDistortionSettings();
+				bool distortionChanged = ImGui::Checkbox("Enabled##Distortion", &distortion.enabled);
+				const char* distortionModes[] = { "Normal Map", "Radial" };
+				int distortionMode = static_cast<int>(distortion.mode);
+				if (ImGui::Combo("Mode##Distortion", &distortionMode, distortionModes, IM_ARRAYSIZE(distortionModes)))
+				{
+					distortion.mode = static_cast<DistortionMode>(distortionMode);
+					distortionChanged = true;
+				}
+				distortionChanged |= ImGui::DragFloat("Strength##Distortion", &distortion.strength, 0.001f, -kDistortionMaxStrength, kDistortionMaxStrength, "%.3f");
+				if (distortionChanged) renderer->SetDistortionSettings(distortion);
+				if (distortion.mode == DistortionMode::NormalMap)
+				{
+					std::string selectedDistortion;
+					if (DrawTextureCombo("##distortionTexture", renderer->GetDistortionTexturePath(), selectedDistortion))
+					{
+						renderer->SetDistortionTexture(selectedDistortion);
+					}
+					ImGui::TextDisabled("RG = offset (0.5 neutral). Empty falls back to Radial.");
+				}
+				ImGui::TextDisabled("Use Alpha blend. Refracts only what is drawn before particles; alpha is the strength.");
+
+				ImGui::SeparatorText("Dissolve");
+				DissolveSettings dissolve = renderer->GetDissolveSettings();
+				bool dissolveChanged = ImGui::Checkbox("Enabled##Dissolve", &dissolve.enabled);
+				dissolveChanged |= ImGui::SliderFloat("Start Age##Dissolve", &dissolve.startAge, 0.0f, 1.0f);
+				dissolveChanged |= ImGui::SliderFloat("End Age##Dissolve", &dissolve.endAge, 0.0f, 1.0f);
+				dissolveChanged |= ImGui::SliderFloat("Edge Width##Dissolve", &dissolve.edgeWidth, 0.0f, kDissolveMaxEdgeWidth);
+				float dissolveEdgeColor[3] = { dissolve.edgeColor.x, dissolve.edgeColor.y, dissolve.edgeColor.z };
+				if (ImGui::ColorEdit3("Edge Color##Dissolve", dissolveEdgeColor, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float))
+				{
+					dissolve.edgeColor = { dissolveEdgeColor[0], dissolveEdgeColor[1], dissolveEdgeColor[2] };
+					dissolveChanged = true;
+				}
+				dissolveChanged |= ImGui::DragFloat("Edge Intensity##Dissolve", &dissolve.edgeIntensity, 0.05f, 0.0f, kDissolveMaxEdgeIntensity);
+				dissolveChanged |= ImGui::DragFloat("Noise Scale##Dissolve", &dissolve.noiseScale, 0.05f, kDissolveMinNoiseScale, kDissolveMaxNoiseScale);
+				dissolveChanged |= ImGui::Checkbox("Random Offset##Dissolve", &dissolve.randomOffset);
+				if (dissolveChanged) renderer->SetDissolveSettings(dissolve);
+
+				std::string noisePath = renderer->GetDissolveNoiseTexturePath();
+				char noisePathBuffer[512] = {};
+				strncpy_s(noisePathBuffer, noisePath.c_str(), _TRUNCATE);
+				if (ImGui::InputText("Noise Texture##Dissolve", noisePathBuffer, sizeof(noisePathBuffer), ImGuiInputTextFlags_EnterReturnsTrue))
+				{
+					renderer->SetDissolveNoiseTexture(noisePathBuffer);
+				}
+				ImGui::TextDisabled("Empty uses built-in noise. Edge glows in bloom only when Selective Bloom is enabled.");
+
+				ImGui::SeparatorText("UV Scroll");
+				UvScrollSettings scroll = renderer->GetUvScrollSettings();
+				bool scrollChanged = ImGui::Checkbox("Enabled##UvScroll", &scroll.enabled);
+				float scrollSpeed[2] = { scroll.speedU, scroll.speedV };
+				if (ImGui::DragFloat2("Speed (loops per lifetime)##UvScroll", scrollSpeed, 0.01f, -kUvScrollMaxSpeed, kUvScrollMaxSpeed))
+				{
+					scroll.speedU = scrollSpeed[0];
+					scroll.speedV = scrollSpeed[1];
+					scrollChanged = true;
+				}
+				if (scrollChanged) renderer->SetUvScrollSettings(scroll);
+				ImGui::TextDisabled("Scrolls inside each texture sheet cell. Texture should tile.");
+
+				ImGui::SeparatorText("Color Ramp");
+				ColorRampSettings ramp = renderer->GetColorRampSettings();
+				bool rampChanged = ImGui::Checkbox("Enabled##ColorRamp", &ramp.enabled);
+				const char* rampModes[] = { "Multiply", "Replace" };
+				int rampMode = static_cast<int>(ramp.mode);
+				if (ImGui::Combo("Mode##ColorRamp", &rampMode, rampModes, IM_ARRAYSIZE(rampModes)))
+				{
+					ramp.mode = static_cast<ColorRampMode>(rampMode);
+					rampChanged = true;
+				}
+				rampChanged |= ImGui::SliderFloat("Strength##ColorRamp", &ramp.strength, 0.0f, 1.0f);
+				if (rampChanged) renderer->SetColorRampSettings(ramp);
+
+				std::string selectedRamp;
+				if (DrawTextureCombo("##colorRampTexture", renderer->GetColorRampTexturePath(), selectedRamp))
+				{
+					renderer->SetColorRampTexture(selectedRamp);
+				}
+				ImGui::TextDisabled("Ramp texture: left = birth, right = death (horizontal strip).");
 			}
 
 			// Sprite Renderer特有の設定

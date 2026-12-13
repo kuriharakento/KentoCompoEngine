@@ -28,6 +28,7 @@ void RenderView::Initialize(
 	name_ = name;
 	width_ = width;
 	height_ = height;
+	colorFormat_ = colorFormat;
 
 	// このビュー専用のG-Buffer。解像度ごとに必要なので共有できない。
 	gBuffer_ = std::make_unique<GBuffer>();
@@ -56,10 +57,28 @@ void RenderView::Resize(uint32_t width, uint32_t height)
 	gBuffer_->Resize(width, height);
 	sceneColor_->Resize(width, height);
 	bloomMask_->Resize(width, height);
+	if (sceneColorGrab_)
+	{
+		sceneColorGrab_->Resize(width, height);
+	}
 	if (displayColor_)
 	{
 		displayColor_->Resize(width, height);
 	}
+}
+
+RenderTexture* RenderView::EnsureSceneColorGrab()
+{
+	if (!IsValid())
+	{
+		return nullptr;
+	}
+	if (!sceneColorGrab_)
+	{
+		sceneColorGrab_ = std::make_unique<RenderTexture>();
+		sceneColorGrab_->Initialize(dxCommon_, srvManager_, width_, height_, colorFormat_, { 0.0f, 0.0f, 0.0f, 1.0f });
+	}
+	return sceneColorGrab_.get();
 }
 
 RenderTexture* RenderView::EnsureDisplayOutput()

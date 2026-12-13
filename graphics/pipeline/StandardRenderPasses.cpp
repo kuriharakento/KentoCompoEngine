@@ -456,20 +456,48 @@ void TransparentPass::Execute(const RenderPassContext& ctx)
 	RenderTexture* bloomMask = ctx.view->GetBloomMask();
 	const bool selectiveBloom = ctx.postProcessManager && bloomMask &&
 		ctx.postProcessManager->IsSelectiveBloomEnabled();
-	ParticleManager::GetInstance()->GetPipelineManager()->SetSelectiveBloomOutputEnabled(selectiveBloom);
+	auto* particlePipeline = ParticleManager::GetInstance()->GetPipelineManager();
+	particlePipeline->SetSelectiveBloomOutputEnabled(selectiveBloom);
+
+	// Soft Particle: 深度テストをしたまま同じ深度を読むため、描く間だけリードオンリーDSVに切り替える。
+	// 深度書き込みはパーティクルのPSOで切ってあるので、DSVの書き込み可否は変わらない
+	GBuffer* gBuffer = ctx.view->GetGBuffer();
+
+	// Distortion: 使うエミッターがあるときだけ、パーティクルの前のシーンカラーを撮って読ませる（全画面コピー）
+	if (ParticleManager::GetInstance()->UsesSceneColor())
+	{
+		if (RenderTexture* grab = ctx.view->EnsureSceneColorGrab())
+		{
+			grab->CopyFrom(*ctx.view->GetSceneColor());
+			particlePipeline->SetSceneColorSrvIndex(grab->GetSRVIndex());
+		}
+	}
+
+	gBuffer->TransitionDepthToTestAndSRV();
+	const auto readOnlyDsv = gBuffer->GetReadOnlyDSVHandle();
+	particlePipeline->SetSceneDepthSrvIndex(gBuffer->GetDepthSRVIndex());
 	if (selectiveBloom)
 	{
 		bloomMask->PrepareAsRenderTarget();
 		const D3D12_CPU_DESCRIPTOR_HANDLE targets[] = { rtv, bloomMask->GetRTVHandle() };
-		ctx.dxCommon->GetCommandList()->OMSetRenderTargets(2, targets, FALSE, &dsv);
+		ctx.dxCommon->GetCommandList()->OMSetRenderTargets(2, targets, FALSE, &readOnlyDsv);
+	}
+	else
+	{
+		ctx.dxCommon->GetCommandList()->OMSetRenderTargets(1, &rtv, FALSE, &readOnlyDsv);
 	}
 	ParticleManager::GetInstance()->Draw(ctx.cameraManager ? ctx.cameraManager->GetActiveCamera() : nullptr, ctx.frameConstantAllocator);
+
+	// 深度を後続のパスが期待する DEPTH_WRITE に戻し、書き込み可能なDSVで描画先を元の1枚に戻す
+	particlePipeline->SetSceneDepthSrvIndex(ParticlePipelineManager::kInvalidSceneDepthSrv);
+	particlePipeline->SetSceneColorSrvIndex(ParticlePipelineManager::kInvalidSceneDepthSrv);
+	gBuffer->TransitionDepthFromTestAndSRV();
 	if (selectiveBloom)
 	{
-		// ポストプロセスが読めるようにしてから、描画先を元の1枚に戻す
+		// ポストプロセスが読めるようにする
 		bloomMask->EndRender();
-		ctx.dxCommon->GetCommandList()->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
 	}
+	ctx.dxCommon->GetCommandList()->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
 }
 
 bool Text3DPass::ShouldExecute(const RenderPassContext& ctx) const
@@ -588,7 +616,26 @@ void ParticlePreviewPass::Execute(const RenderPassContext& ctx)
 	}
 	// 発光バッファは持たないので、1枚にだけ書く PSO にする（本編の半透明パスが毎回設定し直す）
 	particles->GetPipelineManager()->SetSelectiveBloomOutputEnabled(false);
+
+	// Soft Particle 用に深度を読める状態にする。描くレンダラーが参照するのはグローバルのパイプラインなので、そちらへ設定する
+	auto* globalPipeline = ParticleManager::GetInstance()->GetPipelineManager();
+	if (particles->UsesSceneColor())
+	{
+		if (RenderTexture* grab = ctx.view->EnsureSceneColorGrab())
+		{
+			grab->CopyFrom(*sceneColor);
+			globalPipeline->SetSceneColorSrvIndex(grab->GetSRVIndex());
+		}
+	}
+	gBuffer->TransitionDepthToTestAndSRV();
+	const auto readOnlyDsv = gBuffer->GetReadOnlyDSVHandle();
+	commandList->OMSetRenderTargets(1, &rtv, FALSE, &readOnlyDsv);
+	globalPipeline->SetSceneDepthSrvIndex(gBuffer->GetDepthSRVIndex());
 	particles->Draw(camera, ctx.frameConstantAllocator);
+	globalPipeline->SetSceneDepthSrvIndex(ParticlePipelineManager::kInvalidSceneDepthSrv);
+	globalPipeline->SetSceneColorSrvIndex(ParticlePipelineManager::kInvalidSceneDepthSrv);
+	gBuffer->TransitionDepthFromTestAndSRV();
+	commandList->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
 }
 
 void SceneColorResolvePass::Execute(const RenderPassContext& ctx)

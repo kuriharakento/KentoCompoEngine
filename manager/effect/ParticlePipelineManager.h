@@ -22,6 +22,22 @@ class ParticlePipelineManager
 public:
     /// パーティクル描画用ルートシグネチャのビュー定数（ParticleViewConstants）のスロット
     static constexpr UINT kRootParamViewConstants = 5;
+    /// ディゾルブ設定（DissolveConstants）のスロット（PS の b1）
+    static constexpr UINT kRootParamDissolveConstants = 3;
+    /// ディゾルブ用ノイズテクスチャのスロット（PS の t2）
+    static constexpr UINT kRootParamDissolveNoise = 6;
+    /// UVスクロールとカラーランプ設定（LookConstants）のスロット（PS の b2）
+    static constexpr UINT kRootParamLookConstants = 7;
+    /// カラーランプ用テクスチャのスロット（PS の t3）
+    static constexpr UINT kRootParamColorRamp = 8;
+    /// ビュー定数（ParticleViewConstants）をピクセルシェーダーにも見せるスロット（PS の b3）
+    static constexpr UINT kRootParamSceneView = 9;
+    /// シーン深度のスロット（PS の t4）。Soft Particle が使う
+    static constexpr UINT kRootParamSceneDepth = 10;
+    /// 撮影したシーンカラーのスロット（PS の t5）。Distortion が使う
+    static constexpr UINT kRootParamSceneColor = 11;
+    /// Distortion の NormalMap 用テクスチャのスロット（PS の t6）
+    static constexpr UINT kRootParamDistortionTexture = 12;
 
     ParticlePipelineManager() = default;  // コンストラクタ
     ~ParticlePipelineManager() = default; // デストラクタ
@@ -40,6 +56,26 @@ public:
      */
 	ID3D12PipelineState* GetPipelineState(BlendMode mode, bool bloomEnabled = false) const;
 	void SetSelectiveBloomOutputEnabled(bool enabled) { selectiveBloomOutputEnabled_ = enabled; }
+
+	/**
+	 * @brief いま描いているビューのシーン深度のSRVを設定する
+	 * @param srvIndex 深度SRVのインデックス。SrvManager::kInvalidSrvIndex でシーン深度なし
+	 * @details パーティクルを描くパスが、描く直前に設定し、描いた直後に解除する。
+	 *          深度は「深度テスト＋シェーダー読み取り」の状態で、リードオンリーDSVを結んでいる間だけ有効。
+	 */
+	void SetSceneDepthSrvIndex(uint32_t srvIndex) { sceneDepthSrvIndex_ = srvIndex; }
+	bool HasSceneDepth() const { return sceneDepthSrvIndex_ != kInvalidSceneDepthSrv; }
+	uint32_t GetSceneDepthSrvIndex() const { return sceneDepthSrvIndex_; }
+	static constexpr uint32_t kInvalidSceneDepthSrv = 0xFFFFFFFFu;
+
+	/**
+	 * @brief いま描いているビューの、描画前に撮ったシーンカラーのSRVを設定する
+	 * @param srvIndex シーンカラーSRVのインデックス。kInvalidSceneDepthSrv でなし
+	 * @details 設定と解除は SetSceneDepthSrvIndex と同じ。Distortion のときだけ使う。
+	 */
+	void SetSceneColorSrvIndex(uint32_t srvIndex) { sceneColorSrvIndex_ = srvIndex; }
+	bool HasSceneColor() const { return sceneColorSrvIndex_ != kInvalidSceneDepthSrv; }
+	uint32_t GetSceneColorSrvIndex() const { return sceneColorSrvIndex_; }
 
     /**
      * @brief ルートシグネチャの取得
@@ -108,6 +144,8 @@ private:
 	double prewarmMilliseconds_ = 0.0;
 	// 既定は単一RT。選択的ブルームでMRTを張る側が明示的に有効化する
 	bool selectiveBloomOutputEnabled_ = false;
+	uint32_t sceneDepthSrvIndex_ = kInvalidSceneDepthSrv; ///< 描画中ビューのシーン深度SRV（無いときは無効値）
+	uint32_t sceneColorSrvIndex_ = kInvalidSceneDepthSrv; ///< 描画中ビューの撮影したシーンカラーSRV（無いときは無効値）
 	uint32_t psoCreationCount_ = 0;
 };
 } // namespace KCE

@@ -12,8 +12,12 @@
 #include "effects/particle/ParticleEasing.h"
 #include "math/Vector3.h"
 #include "math/MathUtils.h"
+#include "graphics/3d/Model.h"
+#include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <string>
+#include <vector>
 
 namespace KCE
 {
@@ -27,7 +31,8 @@ enum class SpawnShapeType
 	Circle,     // 円（XZ平面）
 	Box,        // ボックス
 	Cone,       // コーン
-	Line        // ライン
+	Line,       // ライン
+	Mesh        // モデルの表面（CPUシミュレーションだけ対応）
 };
 
 /**
@@ -192,6 +197,39 @@ public:
 					break;
 				}
 
+				case SpawnShapeType::Mesh:
+				{
+					// 三角形を面積比で選んで、その中の一様な点を取る（表面のみ）
+					if (meshTriangles_.empty()) break;
+					const float pick = MathUtils::RandomFloat(0.0f, meshCumulativeArea_.back());
+					const auto found = std::lower_bound(meshCumulativeArea_.begin(), meshCumulativeArea_.end(), pick);
+					const size_t triIndex = (std::min)(static_cast<size_t>(found - meshCumulativeArea_.begin()), meshTriangles_.size() - 1);
+					const MeshSurfaceTriangle& tri = meshTriangles_[triIndex];
+
+					// 一様な重心座標。u+v>1 は反対側の三角形に落ちるので折り返す
+					float u = MathUtils::RandomFloat(0.0f, 1.0f);
+					float v = MathUtils::RandomFloat(0.0f, 1.0f);
+					if (u + v > 1.0f)
+					{
+						u = 1.0f - u;
+						v = 1.0f - v;
+					}
+					const float w = 1.0f - u - v;
+					offset.x = (tri.position[0].x * w + tri.position[1].x * u + tri.position[2].x * v) * meshScale_;
+					offset.y = (tri.position[0].y * w + tri.position[1].y * u + tri.position[2].y * v) * meshScale_;
+					offset.z = (tri.position[0].z * w + tri.position[1].z * u + tri.position[2].z * v) * meshScale_;
+
+					Vector3 normal;
+					normal.x = tri.normal[0].x * w + tri.normal[1].x * u + tri.normal[2].x * v;
+					normal.y = tri.normal[0].y * w + tri.normal[1].y * u + tri.normal[2].y * v;
+					normal.z = tri.normal[0].z * w + tri.normal[1].z * u + tri.normal[2].z * v;
+					if (normal.Length() > 0.001f)
+					{
+						direction = normal.Normalize();
+					}
+					break;
+				}
+
 				case SpawnShapeType::Line:
 				{
 					// lineStart_からlineEnd_への線上のランダムな点をオフセットとして使用
@@ -252,7 +290,68 @@ public:
 	void SetArcAngle(float angle) { arcAngle_ = angle; }
 	float GetArcAngle() const { return arcAngle_; }
 
+	/**
+	 * @brief Mesh 形状に使うモデルを読み込む
+	 * @param path モデルファイルのパス（例: ./Resources/models/xxx/xxx.obj）。空なら解除する
+	 * @note 読み込みは同期で重い。エディタ操作かロード時だけ呼ぶこと（毎フレーム呼ばない）
+	 */
+	void SetMeshPath(const std::string& path)
+	{
+		meshPath_ = path;
+		meshTriangles_.clear();
+		meshCumulativeArea_.clear();
+		if (path.empty()) return;
+
+		const size_t slash = path.find_last_of("/\\");
+		const std::string directory = slash == std::string::npos ? "." : path.substr(0, slash);
+		const std::string filename = slash == std::string::npos ? path : path.substr(slash + 1);
+		const ModelData model = Model::LoadModelFile(directory, filename);
+
+		float totalArea = 0.0f;
+		for (const MeshData& mesh : model.meshes)
+		{
+			for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+			{
+				MeshSurfaceTriangle tri;
+				for (size_t corner = 0; corner < 3; ++corner)
+				{
+					const VertexData& vertex = mesh.vertices[mesh.indices[i + corner]];
+					tri.position[corner] = { vertex.position.x, vertex.position.y, vertex.position.z };
+					tri.normal[corner] = vertex.normal;
+				}
+				// 面積は外積の長さの半分
+				const Vector3 e1 = { tri.position[1].x - tri.position[0].x, tri.position[1].y - tri.position[0].y, tri.position[1].z - tri.position[0].z };
+				const Vector3 e2 = { tri.position[2].x - tri.position[0].x, tri.position[2].y - tri.position[0].y, tri.position[2].z - tri.position[0].z };
+				const Vector3 cross = { e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x };
+				const float area = cross.Length() * 0.5f;
+				if (!(area > 0.0f)) continue; // 縮退した三角形は選ばない
+
+				totalArea += area;
+				meshTriangles_.push_back(tri);
+				meshCumulativeArea_.push_back(totalArea);
+			}
+		}
+	}
+	const std::string& GetMeshPath() const { return meshPath_; }
+	size_t GetMeshTriangleCount() const { return meshTriangles_.size(); }
+
+	void SetMeshScale(float scale) { meshScale_ = scale; }
+	float GetMeshScale() const { return meshScale_; }
+
 private:
+	/** @brief Mesh 形状用の三角形1枚分（頂点位置と法線） */
+	struct MeshSurfaceTriangle
+	{
+		Vector3 position[3];
+		Vector3 normal[3];
+	};
+
+	// Mesh 形状の元データ。読み込み時に作り、スポーン中は読むだけ（確保しない）
+	std::string meshPath_;
+	std::vector<MeshSurfaceTriangle> meshTriangles_;
+	std::vector<float> meshCumulativeArea_; // 三角形の面積の累積。末尾が総面積
+	float meshScale_ = 1.0f;
+
 	SpawnShapeType shapeType_ = SpawnShapeType::Point;
 	SpawnLocation spawnLocation_ = SpawnLocation::Volume;
 	float innerRadius_ = 0.0f;

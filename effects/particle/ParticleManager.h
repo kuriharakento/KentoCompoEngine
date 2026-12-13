@@ -70,6 +70,12 @@ public:
 	void Draw(const Camera* camera, FrameConstantAllocator* allocator);
 
 	/**
+	 * @brief Distortion を使うエミッターがあるか
+	 * @details あるときだけ、パスが描画前にシーンカラーを撮る（全画面コピーなので、使わなければ省く）
+	 */
+	bool UsesSceneColor() const;
+
+	/**
 	 * @brief ImGuiでデバッグ情報を表示
 	 */
 	void DrawImGui();

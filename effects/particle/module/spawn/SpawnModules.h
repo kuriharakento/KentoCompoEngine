@@ -34,9 +34,10 @@ public:
 	 */
 	void Execute(ParticleContext& context) override
 	{
-		if (spawnRate_ <= 0.0f) return;
+		const float scaledRate = spawnRate_ * context.spawnScale;
+		if (scaledRate <= 0.0f) return;
 		timeSinceLastSpawn_ += context.deltaTime;
-		float spawnInterval = 1.0f / spawnRate_;
+		float spawnInterval = 1.0f / scaledRate;
 
 		while (timeSinceLastSpawn_ >= spawnInterval)
 		{
@@ -116,6 +117,8 @@ public:
 	 */
 	void Execute(ParticleContext& context) override
 	{
+		// カリング中はタイマーも進めない（戻ってきたときにまとめて出ないように）
+		if (context.spawnScale <= 0.0f) return;
 		timeSinceLastBurst_ += context.deltaTime;
 
 		// 初回バーストの遅延チェック
@@ -136,7 +139,8 @@ public:
 
 		if (shouldBurst)
 		{
-			for (uint32_t i = 0; i < burstCount_; ++i)
+			const uint32_t scaledCount = static_cast<uint32_t>(std::lround(static_cast<float>(burstCount_) * context.spawnScale));
+			for (uint32_t i = 0; i < scaledCount; ++i)
 			{
 				if (context.particles->size() >= context.maxParticles)
 				{

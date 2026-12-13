@@ -89,6 +89,45 @@ private:
 };
 
 /**
+ * @brief 粒子ごとのカスタムデータ(X,Y)を範囲指定で設定するモジュール
+ *
+ * - X はディゾルブの進行度に加算、Y は UV スクロール速度に (1+Y) 倍で掛かる
+ * - 描画側(CPUシミュレーション)だけ対応。GPUシミュレーションでは 0 固定
+ */
+class InitialCustomDataModule : public IModule
+{
+public:
+	void Execute(ParticleContext& context) override
+	{
+		for (auto& particle : *context.particles)
+		{
+			if (particle.age == 0.0f && particle.IsAlive())
+			{
+				particle.customData0 = MathUtils::RandomFloat(minX_, maxX_);
+				particle.customData1 = MathUtils::RandomFloat(minY_, maxY_);
+			}
+		}
+	}
+
+	ModulePhase GetPhase() const override { return ModulePhase::Spawn; }
+	const char* GetName() const override { return "InitialCustomData"; }
+	int32_t GetPriority() const override { return 36; }
+
+	void SetRangeX(float min, float max) { minX_ = min; maxX_ = max; }
+	void SetRangeY(float min, float max) { minY_ = min; maxY_ = max; }
+	float GetMinX() const { return minX_; }
+	float GetMaxX() const { return maxX_; }
+	float GetMinY() const { return minY_; }
+	float GetMaxY() const { return maxY_; }
+
+private:
+	float minX_ = 0.0f;
+	float maxX_ = 0.0f;
+	float minY_ = 0.0f;
+	float maxY_ = 0.0f;
+};
+
+/**
  * @brief 初期ライフタイム設定モジュール
  */
 class InitialLifetimeModule : public IModule

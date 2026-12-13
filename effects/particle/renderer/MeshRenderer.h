@@ -62,6 +62,12 @@ public:
 	void SetTexture(const std::string& texturePath) override;
 	void SetEmissiveTexture(const std::string& texturePath) override;
 	std::string GetEmissiveTexturePath() const override { return emissiveTexturePath_; }
+	void SetDissolveNoiseTexture(const std::string& texturePath) override;
+	std::string GetDissolveNoiseTexturePath() const override { return dissolveNoiseTexturePath_; }
+	void SetColorRampTexture(const std::string& texturePath) override;
+	std::string GetColorRampTexturePath() const override { return colorRampTexturePath_; }
+	void SetDistortionTexture(const std::string& texturePath) override;
+	std::string GetDistortionTexturePath() const override { return distortionTexturePath_; }
 
 	/**
 	 * @brief GPU描画モードを設定
@@ -190,6 +196,19 @@ private:
 	//===== マテリアルリソース =====//
 	Microsoft::WRL::ComPtr<ID3D12Resource> materialResource_;   ///< マテリアルバッファリソース
 	struct Material* materialData_ = nullptr;                   ///< マテリアルデータ（マップ済みポインタ）
+	Microsoft::WRL::ComPtr<ID3D12Resource> dissolveResource_;   ///< ディゾルブ定数バッファ（PS の b1）
+	DissolveConstants* dissolveData_ = nullptr;                 ///< ディゾルブ定数（マップ済みポインタ）
+	uint32_t dissolveNoiseTextureIndex_ = 0;                    ///< ノイズテクスチャのSRVインデックス（未指定時は無発光テクスチャ）
+	bool hasDissolveNoiseTexture_ = false;                      ///< 専用ノイズテクスチャを読めているか
+	std::string dissolveNoiseTexturePath_;
+	Microsoft::WRL::ComPtr<ID3D12Resource> lookResource_;       ///< UVスクロール／カラーランプ定数バッファ（PS の b2）
+	LookConstants* lookData_ = nullptr;                         ///< UVスクロール／カラーランプ定数（マップ済みポインタ）
+	uint32_t colorRampTextureIndex_ = 0;                        ///< ランプテクスチャのSRVインデックス（未指定時は無発光テクスチャ）
+	bool hasColorRampTexture_ = false;                          ///< ランプテクスチャを読めているか
+	std::string colorRampTexturePath_;
+	uint32_t distortionTextureIndex_ = 0;                       ///< 歪みテクスチャのSRVインデックス（未指定時は無発光テクスチャ）
+	bool hasDistortionTexture_ = false;                         ///< 歪みテクスチャを読めているか
+	std::string distortionTexturePath_;
 
 	//===== プリミティブメッシュデータ =====//
 	PrimitiveMesh primitiveMesh_;                               ///< 生成されたプリミティブメッシュ

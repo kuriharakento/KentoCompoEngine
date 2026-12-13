@@ -124,7 +124,7 @@ void GBuffer::CreateDepthBuffer()
 	// DSVディスクリプタヒープの作成
 	D3D12_DESCRIPTOR_HEAP_DESC dsvHeapDesc = {};
 	dsvHeapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
-	dsvHeapDesc.NumDescriptors = 1;
+	dsvHeapDesc.NumDescriptors = 2; // 通常のDSVとリードオンリーDSV
 	dsvHeapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
 
 	HRESULT hr = device->CreateDescriptorHeap(&dsvHeapDesc, IID_PPV_ARGS(&dsvDescriptorHeap_));
@@ -168,6 +168,13 @@ void GBuffer::CreateDepthBuffer()
 
 	device->CreateDepthStencilView(depthBuffer_.Get(), &dsvDesc, dsvHandle_);
 
+	// リードオンリーDSV。深度を読みながらテストだけしたいとき用
+	readOnlyDsvHandle_ = dsvHandle_;
+	readOnlyDsvHandle_.ptr += device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+	D3D12_DEPTH_STENCIL_VIEW_DESC readOnlyDsvDesc = dsvDesc;
+	readOnlyDsvDesc.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH | D3D12_DSV_FLAG_READ_ONLY_STENCIL;
+	device->CreateDepthStencilView(depthBuffer_.Get(), &readOnlyDsvDesc, readOnlyDsvHandle_);
+
 	// 深度バッファのSRV作成
 	if (depthSrvIndex_ == 0)
 	{
@@ -196,6 +203,30 @@ void GBuffer::TransitionDepthToSRV()
 	barrier.Transition.pResource = depthBuffer_.Get();
 	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_WRITE;
 	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &barrier);
+}
+
+void GBuffer::TransitionDepthToTestAndSRV()
+{
+	auto* commandList = dxCommon_->GetCommandList();
+	D3D12_RESOURCE_BARRIER barrier = {};
+	barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	barrier.Transition.pResource = depthBuffer_.Get();
+	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &barrier);
+}
+
+void GBuffer::TransitionDepthFromTestAndSRV()
+{
+	auto* commandList = dxCommon_->GetCommandList();
+	D3D12_RESOURCE_BARRIER barrier = {};
+	barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	barrier.Transition.pResource = depthBuffer_.Get();
+	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_DEPTH_WRITE;
 	barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
 	commandList->ResourceBarrier(1, &barrier);
 }

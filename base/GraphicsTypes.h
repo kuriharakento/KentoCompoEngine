@@ -148,6 +148,283 @@ inline bool TryNormalizeEmissiveSettings(const EmissiveSettings& input, Emissive
 }
 
 /**
+ * @brief ディゾルブ（ノイズで溶けるように消える表現）の設定値
+ *
+ * 粒子の正規化年齢(0..1)が startAge から endAge に進む間に、ノイズの低い所から消えていく。
+ * CPU側で持つ形。GPUへ渡すときは DissolveConstants に詰める。
+ */
+struct DissolveSettings
+{
+	bool enabled = false;
+	float startAge = 0.5f;              ///< 溶け始める正規化年齢
+	float endAge = 1.0f;                ///< 完全に消える正規化年齢
+	float edgeWidth = 0.05f;            ///< 消える境目に出す縁の幅（ノイズ値の単位）
+	Vector3 edgeColor = { 1.0f, 0.5f, 0.1f };
+	float edgeIntensity = 2.0f;         ///< 縁の色の強さ（HDR）
+	float noiseScale = 1.0f;            ///< ノイズのタイリング
+	bool randomOffset = true;           ///< 粒子ごとにノイズをずらして同じ溶け方を避ける
+};
+
+// ディゾルブの値域。NaNや極端な値がシェーダーに流れないようにする
+inline constexpr float kDissolveMaxEdgeColor = 16.0f;
+inline constexpr float kDissolveMaxEdgeIntensity = 64.0f;
+inline constexpr float kDissolveMaxEdgeWidth = 1.0f;
+inline constexpr float kDissolveMinNoiseScale = 0.01f;
+inline constexpr float kDissolveMaxNoiseScale = 64.0f;
+
+/**
+ * @brief ディゾルブ設定を安全な範囲に丸める
+ * @param input 入力設定
+ * @param output 丸めた結果。失敗時は触らない
+ * @return 値が正常なら true。NaN が混じっていたら false
+ */
+inline bool TryNormalizeDissolveSettings(const DissolveSettings& input, DissolveSettings& output)
+{
+	if (!std::isfinite(input.startAge) || !std::isfinite(input.endAge) ||
+		!std::isfinite(input.edgeWidth) || !std::isfinite(input.edgeIntensity) ||
+		!std::isfinite(input.noiseScale) ||
+		!std::isfinite(input.edgeColor.x) || !std::isfinite(input.edgeColor.y) || !std::isfinite(input.edgeColor.z))
+	{
+		return false;
+	}
+
+	output = input;
+	output.startAge = (std::clamp)(input.startAge, 0.0f, 1.0f);
+	output.endAge = (std::clamp)(input.endAge, output.startAge, 1.0f);
+	output.edgeWidth = (std::clamp)(input.edgeWidth, 0.0f, kDissolveMaxEdgeWidth);
+	output.edgeColor = {
+		(std::clamp)(input.edgeColor.x, 0.0f, kDissolveMaxEdgeColor),
+		(std::clamp)(input.edgeColor.y, 0.0f, kDissolveMaxEdgeColor),
+		(std::clamp)(input.edgeColor.z, 0.0f, kDissolveMaxEdgeColor)
+	};
+	output.edgeIntensity = (std::clamp)(input.edgeIntensity, 0.0f, kDissolveMaxEdgeIntensity);
+	output.noiseScale = (std::clamp)(input.noiseScale, kDissolveMinNoiseScale, kDissolveMaxNoiseScale);
+	return true;
+}
+
+/**
+ * @brief UVスクロールの設定値
+ *
+ * 速度は「粒子の寿命の間に何周するか」で指定する（正規化年齢基準なので、寿命が違っても見え方が揃う）。
+ * テクスチャシート使用時は、スクロールは各セルの中で循環する。
+ */
+struct UvScrollSettings
+{
+	bool enabled = false;
+	float speedU = 0.0f;
+	float speedV = 0.0f;
+};
+
+inline constexpr float kUvScrollMaxSpeed = 32.0f;
+
+/**
+ * @brief UVスクロール設定を安全な範囲に丸める
+ * @return 値が正常なら true。NaN が混じっていたら false（outputは触らない）
+ */
+inline bool TryNormalizeUvScrollSettings(const UvScrollSettings& input, UvScrollSettings& output)
+{
+	if (!std::isfinite(input.speedU) || !std::isfinite(input.speedV)) return false;
+	output = input;
+	output.speedU = (std::clamp)(input.speedU, -kUvScrollMaxSpeed, kUvScrollMaxSpeed);
+	output.speedV = (std::clamp)(input.speedV, -kUvScrollMaxSpeed, kUvScrollMaxSpeed);
+	return true;
+}
+
+/**
+ * @brief Soft Particle（シーンの深度で粒子の縁をぼかす）の設定値
+ *
+ * 粒子が壁や床に刺さる所で、シーンの深度との差が fadeDistance に近づくほど透明にする。
+ */
+struct SoftParticleSettings
+{
+	bool enabled = false;
+	float distance = 1.0f;              ///< フェードに使うビュー空間の距離（ワールド単位）
+};
+
+inline constexpr float kSoftParticleMinDistance = 0.01f;
+inline constexpr float kSoftParticleMaxDistance = 100.0f;
+
+/**
+ * @brief Soft Particle設定を安全な範囲に丸める
+ * @return 値が正常なら true。NaN なら false（outputは触らない）
+ */
+inline bool TryNormalizeSoftParticleSettings(const SoftParticleSettings& input, SoftParticleSettings& output)
+{
+	if (!std::isfinite(input.distance)) return false;
+	output = input;
+	output.distance = (std::clamp)(input.distance, kSoftParticleMinDistance, kSoftParticleMaxDistance);
+	return true;
+}
+
+/**
+ * @brief 歪みの向きの決め方
+ */
+enum class DistortionMode : uint32_t
+{
+	// 歪みテクスチャの RG をオフセット（0.5 が中立）として使う。テクスチャが無いときは Radial になる
+	NormalMap = 0,
+	// 粒子の中心から放射状にずらす。テクスチャの透明度で強さが決まるので、衝撃波や波紋に向く
+	Radial = 1,
+};
+
+/**
+ * @brief Distortion（背景を歪ませる）の設定値
+ *
+ * 粒子の位置のシーンカラーを、ずらした位置から引き直して描く。
+ * 歪みが見えるのは、歪みの粒子より前に描かれたものだけ（描画前に1回だけ撮ったシーンを読むため）。
+ * ブレンドは Alpha にすること。
+ */
+struct DistortionSettings
+{
+	bool enabled = false;
+	DistortionMode mode = DistortionMode::Radial;
+	float strength = 0.05f;             ///< 画面UV単位のずらし量。負の値で向きが逆になる
+};
+
+inline constexpr float kDistortionMaxStrength = 0.5f;
+
+/**
+ * @brief Distortion設定を安全な範囲に丸める
+ * @return 値が正常なら true。NaN や不正な mode なら false（outputは触らない）
+ */
+inline bool TryNormalizeDistortionSettings(const DistortionSettings& input, DistortionSettings& output)
+{
+	if (static_cast<uint32_t>(input.mode) > static_cast<uint32_t>(DistortionMode::Radial) ||
+		!std::isfinite(input.strength))
+	{
+		return false;
+	}
+	output = input;
+	output.strength = (std::clamp)(input.strength, -kDistortionMaxStrength, kDistortionMaxStrength);
+	return true;
+}
+
+/**
+ * @brief カラーランプの合成方法
+ */
+enum class ColorRampMode : uint32_t
+{
+	// 粒子の色にランプの色を掛ける
+	Multiply = 0,
+	// 粒子の色をランプの色に置き換える（形と透明度はテクスチャのまま）
+	Replace = 1,
+};
+
+/**
+ * @brief カラーランプの設定値
+ *
+ * 粒子の正規化年齢(0..1)でランプテクスチャを横方向に引き、色と透明度に反映する。
+ */
+struct ColorRampSettings
+{
+	bool enabled = false;
+	ColorRampMode mode = ColorRampMode::Multiply;
+	float strength = 1.0f;              ///< 0 で無効、1 でランプを完全に反映
+};
+
+/**
+ * @brief カラーランプ設定を安全な範囲に丸める
+ * @return 値が正常なら true。NaN や不正な mode なら false（outputは触らない）
+ */
+inline bool TryNormalizeColorRampSettings(const ColorRampSettings& input, ColorRampSettings& output)
+{
+	if (static_cast<uint32_t>(input.mode) > static_cast<uint32_t>(ColorRampMode::Replace) ||
+		!std::isfinite(input.strength))
+	{
+		return false;
+	}
+	output = input;
+	output.strength = (std::clamp)(input.strength, 0.0f, 1.0f);
+	return true;
+}
+
+/**
+ * @brief UVスクロールとカラーランプ用の定数バッファ（パーティクルPSの b2。Particle.PS.hlsl と同じ並び）
+ */
+struct LookConstants
+{
+	float scrollSpeedU;
+	float scrollSpeedV;
+	uint32_t scrollEnabled;
+	uint32_t rampEnabled;       ///< ランプテクスチャが読めていないときは 0
+	uint32_t rampMode;
+	float rampStrength;
+	uint32_t softEnabled;       ///< Soft Particle。シーン深度が渡されていないビューでは PS 側で無効になる
+	float softDistance;
+	uint32_t distortionEnabled; ///< Distortion。撮影したシーンカラーが渡されていないビューでは PS 側で無効になる
+	uint32_t distortionMode;
+	float distortionStrength;
+	uint32_t hasDistortionTexture;
+};
+static_assert(sizeof(LookConstants) == 48, "LookConstants のサイズがシェーダー側と一致しません");
+
+/**
+ * @brief 設定からGPU用の定数を作る
+ * @param scroll 丸め済みのUVスクロール設定
+ * @param ramp 丸め済みのカラーランプ設定
+ * @param hasRampTexture ランプテクスチャが有効か
+ * @param soft 丸め済みのSoft Particle設定
+ * @param distortion 丸め済みのDistortion設定
+ * @param hasDistortionTexture 歪みテクスチャが有効か
+ */
+inline LookConstants MakeLookConstants(const UvScrollSettings& scroll, const ColorRampSettings& ramp, bool hasRampTexture,
+	const SoftParticleSettings& soft, const DistortionSettings& distortion, bool hasDistortionTexture)
+{
+	LookConstants constants{};
+	constants.scrollSpeedU = scroll.speedU;
+	constants.scrollSpeedV = scroll.speedV;
+	constants.scrollEnabled = scroll.enabled ? 1u : 0u;
+	constants.rampEnabled = (ramp.enabled && hasRampTexture) ? 1u : 0u;
+	constants.rampMode = static_cast<uint32_t>(ramp.mode);
+	constants.rampStrength = ramp.strength;
+	constants.softEnabled = soft.enabled ? 1u : 0u;
+	constants.softDistance = soft.distance;
+	constants.distortionEnabled = distortion.enabled ? 1u : 0u;
+	constants.distortionMode = static_cast<uint32_t>(distortion.mode);
+	constants.distortionStrength = distortion.strength;
+	constants.hasDistortionTexture = hasDistortionTexture ? 1u : 0u;
+	return constants;
+}
+
+/**
+ * @brief ディゾルブ用の定数バッファ（パーティクルPSの b1。Particle.PS.hlsl と同じ並び）
+ */
+struct DissolveConstants
+{
+	float startAge;
+	float endAge;
+	float edgeWidth;
+	float noiseScale;
+	Vector3 edgeColor;
+	float edgeIntensity;
+	uint32_t enabled;
+	uint32_t hasNoiseTexture;   ///< 0 ならシェーダー内のプロシージャルノイズを使う
+	uint32_t randomOffset;
+	uint32_t padding;
+};
+static_assert(sizeof(DissolveConstants) == 48, "DissolveConstants のサイズがシェーダー側と一致しません");
+
+/**
+ * @brief 設定からGPU用の定数を作る
+ * @param settings 丸め済みの設定
+ * @param hasNoiseTexture 専用ノイズテクスチャが有効か
+ */
+inline DissolveConstants MakeDissolveConstants(const DissolveSettings& settings, bool hasNoiseTexture)
+{
+	DissolveConstants constants{};
+	constants.startAge = settings.startAge;
+	constants.endAge = settings.endAge;
+	constants.edgeWidth = settings.edgeWidth;
+	constants.noiseScale = settings.noiseScale;
+	constants.edgeColor = settings.edgeColor;
+	constants.edgeIntensity = settings.edgeIntensity;
+	constants.enabled = settings.enabled ? 1u : 0u;
+	constants.hasNoiseTexture = hasNoiseTexture ? 1u : 0u;
+	constants.randomOffset = settings.randomOffset ? 1u : 0u;
+	return constants;
+}
+
+/**
  * @brief 座標変換行列データ
  */
 struct TransformationMatrix
