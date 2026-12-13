@@ -87,6 +87,23 @@ void SkinnedModel::DrawGBuffer()
 	}
 }
 
+void SkinnedModel::DrawOutline()
+{
+	auto* commandList = modelCommon_->GetDXCommon()->GetCommandList();
+
+	for (auto& meshResource : meshResources_)
+	{
+		// スロット1は押し出しに使う法線。スキニング後の頂点は毎フレーム変わるので、平均した複製は作らず、元の頂点をそのまま使う
+		const D3D12_VERTEX_BUFFER_VIEW views[] = { meshResource.vertexBufferView, meshResource.vertexBufferView };
+		commandList->IASetVertexBuffers(0, _countof(views), views);
+		commandList->IASetIndexBuffer(&meshResource.indexBufferView);
+		commandList->SetGraphicsRootConstantBufferView(2, meshResource.materialBuffer->GetGPUVirtualAddress());
+		commandList->SetGraphicsRootDescriptorTable(3, TextureManager::GetInstance()->GetSrvHandleGPU(meshResource.textureIndex));
+		commandList->DrawIndexedInstanced(meshResource.indexCount, 1, 0, 0, 0);
+		DrawCallCounter::Add();
+	}
+}
+
 void SkinnedModel::CreateMeshResources()
 {
 	meshResources_.resize(sharedResource_->meshes.size());

@@ -147,6 +147,14 @@ public:
 	void DrawGBuffer(CameraManager* camera = nullptr);
 
 	/**
+	 * @brief アウトラインの殻を描く（Deferred で、outlineStrength が 0 より大きい物だけ）
+	 * @details OutlineRenderer::BeginDraw の後に呼ぶ。殻は DrawGBuffer をそのまま呼んで描く。
+	 *          まとめて描かれる物（インスタンシング）も、ここでは1体ずつ描く。
+	 * @param camera カメラ管理クラス
+	 */
+	void DrawOutline(CameraManager* camera = nullptr);
+
+	/**
 	 * @brief このフレームの描画に使う行列を、登録された GameObject とその子の全員分まとめて確定させる
 	 * @details 描画パイプラインの頭で1回呼ぶ（Framework::ExecuteRenderPipeline）。
 	 *          これまでは Draw3D・DrawGBuffer・影・モニター・反射と、ビューを描くたびに同じ行列を計算し直していた

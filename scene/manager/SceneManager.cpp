@@ -132,6 +132,11 @@ void SceneManager::DrawGBuffer()
 	currentScene_->DrawGBuffer();
 }
 
+void SceneManager::DrawOutline()
+{
+	currentScene_->DrawOutline();
+}
+
 bool SceneManager::ChangeScene(const std::string& sceneName)
 {
 	assert(sceneFactory_);

@@ -201,6 +201,20 @@ void Object3d::DrawGBuffer()
 	model_->DrawGBuffer();
 }
 
+void Object3d::DrawOutline()
+{
+	if (!model_) return;
+
+	auto* commandList = object3dCommon_->GetDXCommon()->GetCommandList();
+	D3D12_GPU_VIRTUAL_ADDRESS transformAddress = 0;
+	D3D12_GPU_VIRTUAL_ADDRESS cameraAddress = 0;
+	if (!AllocateViewConstants(transformAddress, &cameraAddress)) return;
+
+	// ルートパラメータは DrawGBuffer と同じ（0: 座標変換、1: カメラ）
+	commandList->SetGraphicsRootConstantBufferView(0, transformAddress);
+	commandList->SetGraphicsRootConstantBufferView(1, cameraAddress);
+	model_->DrawOutline();
+}
 
 /** @brief その他関数の処理 */
 

@@ -631,6 +631,22 @@ void GameObjectManager::DrawGBuffer(CameraManager* camera)
 	}
 }
 
+void GameObjectManager::DrawOutline(CameraManager* camera)
+{
+	renderer_.EnsureCollected(gameObjects_);
+	Camera* viewCamera = camera ? camera->GetActiveCamera() : nullptr;
+	const Matrix4x4* viewProjection = viewCamera ? &viewCamera->GetViewProjectionMatrix() : nullptr;
+	const auto& visible = renderer_.GatherVisible(GameObjectRenderer::Pass::GBuffer, viewProjection, renderLayerMask_);
+	// スキニングは G-Buffer の描画で回してあり、頂点バッファにそのフレームの結果が残っている
+	for (const GameObjectRenderer::Entry* entry : visible)
+	{
+		if (entry->renderable && entry->renderable->GetOutlineStrength() > 0.0f)
+		{
+			entry->renderable->DrawOutline();
+		}
+	}
+}
+
 GameObject* GameObjectManager::Find(const std::string& name) const
 {
 	for (auto* obj : gameObjects_)

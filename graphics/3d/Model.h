@@ -37,6 +37,10 @@ public:
 		Microsoft::WRL::ComPtr<ID3D12Resource> materialBuffer;
 		// 頂点バッファビュー
 		D3D12_VERTEX_BUFFER_VIEW vertexBufferView{};
+		// アウトライン用の頂点バッファ。法線を「同じ位置の頂点で平均したもの」に差し替えた複製。
+		// ハードエッジやUVの継ぎ目で殻が割れるのを防ぐ
+		Microsoft::WRL::ComPtr<ID3D12Resource> outlineVertexBuffer;
+		D3D12_VERTEX_BUFFER_VIEW outlineVertexBufferView{};
 		// インデックスバッファビュー
 		D3D12_INDEX_BUFFER_VIEW indexBufferView{};
 		// インデックス数
@@ -123,6 +127,12 @@ public:
 	 * @details GBufferPipelineのルートシグネチャに合わせてバインディングを行う
 	 */
 	void DrawGBuffer();
+
+	/**
+	 * @brief アウトラインの殻用描画
+	 * @details G-Buffer と同じバインドに加え、頂点バッファのスロット1へ、平均した法線の複製を設定する
+	 */
+	void DrawOutline();
 
 	/**
 	 * @brief .mtlファイルの読み取り

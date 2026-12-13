@@ -67,6 +67,7 @@ public:
 	 * @brief G-Buffer用描画（インターフェース実装）
 	 */
 	void DrawGBuffer() override;
+	void DrawOutline() override;
 
 	/**
 	 * @brief G-Buffer へ描く前に、スキニング（頂点の変形）を計算する

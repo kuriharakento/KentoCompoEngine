@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <fstream>
+#include <map>
 #include <sstream>
+#include <tuple>
 #include <filesystem>
 
 // math
@@ -257,6 +260,23 @@ void Model::DrawGBuffer()
 	}
 }
 
+void Model::DrawOutline()
+{
+	auto* commandList = modelCommon_->GetDXCommon()->GetCommandList();
+
+	for (auto& meshResource : meshResources_)
+	{
+		// スロット0: 位置とUV、スロット1: 押し出しに使う平均した法線
+		const D3D12_VERTEX_BUFFER_VIEW views[] = { meshResource.vertexBufferView, meshResource.outlineVertexBufferView };
+		commandList->IASetVertexBuffers(0, _countof(views), views);
+		commandList->IASetIndexBuffer(&meshResource.indexBufferView);
+		commandList->SetGraphicsRootConstantBufferView(2, meshResource.materialBuffer->GetGPUVirtualAddress());
+		commandList->SetGraphicsRootDescriptorTable(3, GetTextureHandle(meshResource));
+		commandList->DrawIndexedInstanced(meshResource.indexCount, 1, 0, 0, 0);
+		DrawCallCounter::Add();
+	}
+}
+
 bool Model::SetMeshTexture(size_t meshIndex, const std::string& texturePath)
 {
 	if (meshIndex >= meshResources_.size())
@@ -437,6 +457,50 @@ ModelData Model::LoadModelFile(const std::string& directoryPath, const std::stri
 	return modelData;
 }
 
+namespace
+{
+// 位置を丸める間隔。これ以内のずれは「同じ位置」とみなす
+constexpr float kSmoothPositionGrid = 1.0e-4f;
+// 長さがこれ未満の法線は、向きが決められないので元の法線を使う
+constexpr float kMinSmoothNormalLength = 1.0e-6f;
+
+/**
+ * @brief 同じ位置の頂点どうしで法線を平均した、頂点配列の複製を作る
+ * @details アウトラインの殻を押し出す向きに使う。ハードエッジやUVの継ぎ目で頂点が割れていても、
+ *          同じ向きに押し出されるので、殻に隙間ができない。読み込み時に1回だけ呼ぶ
+ */
+std::vector<VertexData> BuildSmoothedVertices(const std::vector<VertexData>& vertices)
+{
+	using Key = std::tuple<int64_t, int64_t, int64_t>;
+	auto makeKey = [](const Vector4& p)
+	{
+		return Key{ std::llround(p.x / kSmoothPositionGrid), std::llround(p.y / kSmoothPositionGrid), std::llround(p.z / kSmoothPositionGrid) };
+	};
+
+	// 位置ごとに法線を足し合わせる
+	std::map<Key, Vector3> sums;
+	for (const VertexData& v : vertices)
+	{
+		Vector3& sum = sums[makeKey(v.position)];
+		sum.x += v.normal.x;
+		sum.y += v.normal.y;
+		sum.z += v.normal.z;
+	}
+
+	std::vector<VertexData> result = vertices;
+	for (VertexData& v : result)
+	{
+		const Vector3& sum = sums[makeKey(v.position)];
+		const float length = std::sqrt(sum.x * sum.x + sum.y * sum.y + sum.z * sum.z);
+		if (length >= kMinSmoothNormalLength)
+		{
+			v.normal = { sum.x / length, sum.y / length, sum.z / length };
+		}
+	}
+	return result;
+}
+} // namespace
+
 void Model::CreateMeshResources()
 {
 	meshResources_.resize(modelData_.meshes.size());
@@ -459,6 +523,16 @@ void Model::CreateMeshResources()
 		VertexData* vertexData = nullptr;
 		resource.vertexBuffer->Map(0, nullptr, reinterpret_cast<void**>(&vertexData));
 		std::memcpy(vertexData, mesh.vertices.data(), vertexSize);
+
+		// アウトライン用の頂点バッファ（法線を平均した複製）
+		const std::vector<VertexData> smoothed = BuildSmoothedVertices(mesh.vertices);
+		resource.outlineVertexBuffer = modelCommon_->GetDXCommon()->CreateBufferResource(vertexSize);
+		resource.outlineVertexBufferView.BufferLocation = resource.outlineVertexBuffer->GetGPUVirtualAddress();
+		resource.outlineVertexBufferView.SizeInBytes = static_cast<UINT>(vertexSize);
+		resource.outlineVertexBufferView.StrideInBytes = sizeof(VertexData);
+		VertexData* outlineVertexData = nullptr;
+		resource.outlineVertexBuffer->Map(0, nullptr, reinterpret_cast<void**>(&outlineVertexData));
+		std::memcpy(outlineVertexData, smoothed.data(), vertexSize);
 
 		// インデックスバッファの作成
 		size_t indexSize = sizeof(uint32_t) * mesh.indices.size();

@@ -538,16 +538,24 @@ void Text3DPass::Execute(const RenderPassContext& ctx)
 
 void OutlinePass::Execute(const RenderPassContext& ctx)
 {
-	if (!ctx.outlineRenderer || !ctx.view || !ctx.view->IsValid() || !ctx.cameraManager)
+	if (!ctx.outlineRenderer || !ctx.view || !ctx.view->IsValid() || !ctx.cameraManager || !ctx.sceneManager)
 	{
 		return;
 	}
 
-	ctx.outlineRenderer->Draw(
-		ctx.cameraManager->GetActiveCamera(),
-		ctx.view->GetGBuffer(),
+	GBuffer* gBuffer = ctx.view->GetGBuffer();
+	if (!ctx.outlineRenderer->BeginDraw(
+		gBuffer->GetWidth(), gBuffer->GetHeight(),
 		ctx.view->GetSceneColor()->GetRTVHandle(),
-		ctx.frameConstantAllocator);
+		gBuffer->GetDSVHandle(),
+		ctx.frameConstantAllocator))
+	{
+		return;
+	}
+
+	// 殻は各オブジェクトの DrawGBuffer をそのまま呼んで描く（パイプラインだけ差し替えてある）
+	ctx.sceneManager->DrawOutline();
+	GameObjectManager::GetInstance()->DrawOutline(ctx.cameraManager);
 }
 
 void FogPass::Execute(const RenderPassContext& ctx)
@@ -789,10 +797,10 @@ void BuildStandardRenderPipeline(RenderPipeline& pipeline)
 	pipeline.AddPass(std::make_unique<ShadowMapPass>());
 	pipeline.AddPass(std::make_unique<GBufferPass>());
 	pipeline.AddPass(std::make_unique<LightingPass>());
-	// 輪郭線は G-Buffer から拾うので、フォワード描画より前に引く。
-	// 後に引くと、G-Buffer に何も書かないフォワードの物体の上に、その奥の物体の線が透けて出る
-	pipeline.AddPass(std::make_unique<OutlinePass>());
+	// 輪郭線は背面法の殻。深度を読む（書き込み可能な状態が要る）ので、フォワード描画の後に置く。
+	// フォワードの物体にも手前から隠される
 	pipeline.AddPass(std::make_unique<ForwardOpaquePass>());
+	pipeline.AddPass(std::make_unique<OutlinePass>());
 	pipeline.AddPass(std::make_unique<SkyboxPass>());
 	// 反射は床の面の上なので霧より前、光の筋は空気なので半透明とビームの後
 	pipeline.AddPass(std::make_unique<ReflectionPass>());
@@ -817,10 +825,9 @@ void BuildSceneOnlyRenderPipeline(RenderPipeline& pipeline)
 	// シャドウマップは本編のパイプラインが作ったものをそのまま使う
 	pipeline.AddPass(std::make_unique<GBufferPass>());
 	pipeline.AddPass(std::make_unique<LightingPass>());
-	// 輪郭線は G-Buffer から拾うので、フォワード描画より前に引く。
-	// 後に引くと、G-Buffer に何も書かないフォワードの物体の上に、その奥の物体の線が透けて出る
-	pipeline.AddPass(std::make_unique<OutlinePass>());
+	// 輪郭線は背面法の殻。深度を読むので、フォワード描画の後に置く
 	pipeline.AddPass(std::make_unique<ForwardOpaquePass>());
+	pipeline.AddPass(std::make_unique<OutlinePass>());
 	pipeline.AddPass(std::make_unique<SkyboxPass>());
 	pipeline.AddPass(std::make_unique<FogPass>());
 	pipeline.AddPass(std::make_unique<TransparentPass>());

@@ -85,6 +85,7 @@ public:	/*========[ メンバ関数 ]========*/
 	 * @details ジオメトリパスでG-Bufferに描画する
 	 */
 	void DrawGBuffer() override;
+	void DrawOutline() override;
 
 	/**
 	 * @brief 行列の更新

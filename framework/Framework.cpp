@@ -390,7 +390,7 @@ void Framework::Initialize()
 
 	// アウトライン（輪郭線）
 	outlineRenderer_ = std::make_unique<OutlineRenderer>();
-	outlineRenderer_->Initialize(dxCommon_.get(), srvManager_.get());
+	outlineRenderer_->Initialize(dxCommon_.get());
 	shaderHotReload->Register(outlineRenderer_.get(), "Outline",
 		[this](std::string& outError) { return outlineRenderer_->ReloadShaders(outError); });
 	outlineRenderer_->RegisterSettings();

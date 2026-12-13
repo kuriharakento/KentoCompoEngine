@@ -52,6 +52,8 @@ public:
 	 * @brief G-Buffer用描画
 	 */
 	void DrawGBuffer();
+	/** @brief アウトラインの殻用描画（頂点バッファのスロット1にも法線を渡す） */
+	void DrawOutline();
 
 public: // アクセッサ
 	/**

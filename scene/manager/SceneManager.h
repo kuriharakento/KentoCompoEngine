@@ -38,6 +38,8 @@ public: //メンバ関数
 	void DrawShadow();
 	//G-Buffer描画（ディファードレンダリング）
 	void DrawGBuffer();
+	/** @brief アウトラインの殻を描く。OutlineRenderer::BeginDraw の後に呼ぶ */
+	void DrawOutline();
 
 	/**
 	 * @brief シーンの切り替えを予約する。次の Update の頭で切り替わる。

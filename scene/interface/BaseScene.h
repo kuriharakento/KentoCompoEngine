@@ -109,6 +109,22 @@ public:
     }
 
     /**
+     * @brief アウトラインの殻を描く。
+     * @details OutlineRenderer::BeginDraw の後に呼ばれる。線を引くオブジェクト（outlineStrength が 0 より大きい）だけ描く。
+     */
+    virtual void DrawOutline()
+    {
+        for (auto* object : objects_)
+        {
+            if (object->GetRenderQueue() == RenderQueue::Opaque && object->GetRenderingType() == RenderingType::Deferred
+                && object->GetOutlineStrength() > 0.0f)
+            {
+                object->DrawOutline();
+            }
+        }
+    }
+
+    /**
      * @brief オブジェクトの登録（描画ループで自動的に処理されるようになる）
      * @param object 登録するオブジェクト
      */
