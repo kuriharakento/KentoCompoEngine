@@ -1,5 +1,7 @@
 #pragma once
 #include <memory>
+#include <string>
+#include <vector>
 #include <wrl.h>
 #include <d3d12.h>
 
@@ -30,7 +32,9 @@ class DeferredRenderer
 public:
 	// 最大ライト数
 	static constexpr uint32_t kMaxSpotLights = 8;
-	static constexpr uint32_t kMaxPointLights = 2;
+	static constexpr uint32_t kMaxPointLights = 32;
+	// 影を落とせるポイントライトの数。LightPass のキューブマップ(t17, t18)の数
+	static constexpr uint32_t kMaxPointShadows = 2;
 
 	/**
 	 * @brief トゥーン（NPR）の全体設定。LightPass.PS.hlsl の cbuffer ToonSettings と一致させる
@@ -113,7 +117,11 @@ private:
 	/** @return ライトパスに渡すカメラ定数の GPU アドレス */
 	D3D12_GPU_VIRTUAL_ADDRESS UpdateCameraBuffer(Camera* camera, FrameConstantAllocator* allocator);
 	void CreateLightBuffer();
-	void UpdateLightBuffer(LightManager* lightManager, ShadowMapManager* shadowMapManager);
+	/**
+	 * @brief ライトをGPUへ詰める。ポイントライトは、影のあるもの、次にカメラへ届きやすい順で最大 kMaxPointLights 個
+	 * @return ライトパスに渡すライト定数の GPU アドレス
+	 */
+	D3D12_GPU_VIRTUAL_ADDRESS UpdateLightBuffer(LightManager* lightManager, ShadowMapManager* shadowMapManager, const Vector3& cameraPosition, FrameConstantAllocator* allocator);
 
 private:
 	DirectXCommon* dxCommon_ = nullptr;
@@ -179,6 +187,16 @@ private:
 
 	Microsoft::WRL::ComPtr<ID3D12Resource> lightBuffer_;
 	LightBufferForGPU* lightBufferData_ = nullptr;
+
+	// ポイントライトを選ぶための作業領域。毎フレーム確保しないように最初に予約する
+	struct PointLightCandidate
+	{
+		const std::string* name = nullptr; // LightManager の持ち物。ライトパスの間だけ使う（所有しない）
+		const struct CPUPointLight* light = nullptr;
+		bool hasShadow = false;
+		float score = 0.0f; // カメラから光の届く範囲までの距離。小さいほど優先
+	};
+	std::vector<PointLightCandidate> pointLightCandidates_;
 
 	// 確認用に全オブジェクトへ適用する値（デバッグUI）
 	float previewToonAmount_ = 1.0f;

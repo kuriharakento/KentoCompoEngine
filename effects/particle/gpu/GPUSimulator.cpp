@@ -6,6 +6,8 @@
 #include "effects/particle/module/update/MotionEffectModules.h"
 #include "effects/particle/module/update/NaturalBehaviorModules.h"
 #include "effects/particle/module/update/TextureSheetModule.h"
+#include "effects/particle/module/update/DepthCollisionModule.h"
+#include "graphics/deferred/GBuffer.h"
 #include "effects/particle/module/spawn/SpawnModules.h"
 #include "effects/particle/module/spawn/InitialModules.h"
 #include "effects/particle/module/spawn/SpawnShapeModules.h"
@@ -83,7 +85,7 @@ void GPUSimulator::ReleaseDescriptors()
 {
 	uint32_t* descriptors[] = { &particleSrvIndex_, &particleUavIndex_, &renderSrvIndex_, &renderUavIndex_,
 		&spawnCounterUavIndex_, &drawArgumentsUavIndex_, &emitterStateUavIndex_, &eventSrvIndex_, &eventUavIndex_, &eventMatchUavIndex_,
-		&eventCounterSrvIndex_, &eventCounterUavIndex_, &nullEventSrvIndex_, &nullEventCounterSrvIndex_,
+		&eventCounterSrvIndex_, &eventCounterUavIndex_, &nullEventSrvIndex_, &nullEventCounterSrvIndex_, &nullDepthSrvIndex_,
 		&ribbonPrefixUavIndex_, &ribbonGroupCountUavIndex_, &ribbonGroupOffsetUavIndex_, &ribbonVertexUavIndex_,
 		&ribbonDrawArgumentsUavIndex_, &ribbonSortUavIndex_, &moduleProgramSrvIndex_, &moduleLutSrvIndex_ };
 	for (uint32_t* descriptor : descriptors)
@@ -108,7 +110,7 @@ void GPUSimulator::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager, u
 	// An emitter needs all of its descriptors or none of them. A contiguous
 	// transaction prevents a half-initialized simulator when the global heap is
 	// exhausted and also makes rollback deterministic.
-	constexpr uint32_t kDescriptorCount = 22;
+	constexpr uint32_t kDescriptorCount = 23;
 	uint32_t descriptorBase = SrvManager::kInvalidSrvIndex;
 	if (!srvManager_->TryAllocateRange(kDescriptorCount, descriptorBase))
 	{
@@ -138,6 +140,7 @@ void GPUSimulator::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager, u
 	ribbonSortUavIndex_ = nextDescriptor++;
 	moduleProgramSrvIndex_ = nextDescriptor++;
 	moduleLutSrvIndex_ = nextDescriptor++;
+	nullDepthSrvIndex_ = nextDescriptor++;
 
 	try
 	{
@@ -464,6 +467,12 @@ void GPUSimulator::CreateBuffers()
 		device->CreateUnorderedAccessView(eventCounterBuffer_.Get(), nullptr, &counterUav, srvManager_->GetCPUDescriptorHandle(eventCounterUavIndex_));
 		device->CreateShaderResourceView(nullptr, &srvDesc, srvManager_->GetCPUDescriptorHandle(nullEventSrvIndex_));
 		device->CreateShaderResourceView(nullptr, &counterSrv, srvManager_->GetCPUDescriptorHandle(nullEventCounterSrvIndex_));
+		D3D12_SHADER_RESOURCE_VIEW_DESC nullDepthSrv{};
+		nullDepthSrv.Format = DXGI_FORMAT_R32_FLOAT;
+		nullDepthSrv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+		nullDepthSrv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+		nullDepthSrv.Texture2D.MipLevels = 1;
+		device->CreateShaderResourceView(nullptr, &nullDepthSrv, srvManager_->GetCPUDescriptorHandle(nullDepthSrvIndex_));
 	}
 	{
 		D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
@@ -978,6 +987,11 @@ void GPUSimulator::UpdateModuleProgram(const std::vector<std::unique_ptr<class I
 		{ writeUInt(8); writeFloat(value->GetStartSpeed()); writeFloat(value->GetEndSpeed()); writeUInt(static_cast<uint32_t>(value->GetEasingType())); nextRecord(); }
 		else if (auto* value = dynamic_cast<AlphaFadeModule*>(module.get()))
 		{ writeUInt(9); writeFloat(value->GetStartAlpha()); writeFloat(value->GetEndAlpha()); writeUInt(value->GetEaseIn() ? 1u : 0u); writeUInt(value->GetEaseOut() ? 1u : 0u); nextRecord(); }
+		else if (auto* value = dynamic_cast<DepthCollisionModule*>(module.get()))
+		{
+			writeUInt(11); writeFloat(value->GetBounce()); writeFloat(value->GetFriction()); writeFloat(value->GetThickness());
+			writeUInt(value->GetKillOnCollision() ? 1u : 0u); writeUInt(depthCollisionUsable_ ? 1u : 0u); nextRecord();
+		}
 		else if (auto* value = dynamic_cast<FlickerModule*>(module.get()))
 		{ writeUInt(10); writeFloat(value->GetFrequency()); writeFloat(value->GetMinAlpha()); writeFloat(value->GetMaxAlpha()); writeUInt(value->GetRandomPhase() ? 1u : 0u); writeUInt(value->GetUseNoise() ? 1u : 0u); nextRecord(); }
 	}
@@ -992,6 +1006,11 @@ void GPUSimulator::Dispatch(float deltaTime, CameraManager* camera, const std::v
 
 	// 総時間を更新し、定数バッファを更新
 	totalTime_ += deltaTime;
+
+	// 深度衝突に使える前フレームの深度とカメラがあるか（ワールド空間のときだけ）
+	GBuffer* depthSource = GBuffer::GetParticleCollisionSource();
+	const bool hasCamera = camera && camera->GetActiveCamera();
+	depthCollisionUsable_ = depthSource && hasCamera && simulationSpace == 0u;
 	UpdateConstantBuffer(deltaTime, modules, emitterWorld, simulationSpace);
 
 	auto* commandList = dxCommon_->GetCommandList();
@@ -1044,6 +1063,16 @@ void GPUSimulator::Dispatch(float deltaTime, CameraManager* camera, const std::v
 	ID3D12DescriptorHeap* heaps[] = { srvManager_->GetSrvHeap() };
 	commandList->SetDescriptorHeaps(1, heaps);
 	const uint32_t sourceEventSrv = eventSource_ ? eventSource_->GetEventSrvIndex() : nullEventSrvIndex_;
+
+	// 深度衝突: 深度を計算シェーダーから読める状態にして、カメラと一緒に結ぶ。使わないときは空のSRVと自分の定数バッファを結ぶだけ
+	if (depthCollisionUsable_)
+	{
+		depthSource->TransitionDepthToComputeSRV();
+	}
+	const uint32_t depthSrvIndex = depthCollisionUsable_ ? depthSource->GetDepthSRVIndex() : nullDepthSrvIndex_;
+	const D3D12_GPU_VIRTUAL_ADDRESS depthCameraAddress = depthCollisionUsable_
+		? camera->GetActiveCamera()->GetConstantBufferAddress()
+		: constantBuffer_->GetGPUVirtualAddress();
 	const uint32_t sourceCounterSrv = eventSource_ ? eventSource_->GetEventCounterSrvIndex() : nullEventCounterSrvIndex_;
 	if (pureGpuDispatch_ && pipeline->GetSpawnPreparePipelineState())
 	{
@@ -1060,6 +1089,8 @@ void GPUSimulator::Dispatch(float deltaTime, CameraManager* camera, const std::v
 		commandList->SetComputeRootDescriptorTable(8, srvManager_->GetGPUDescriptorHandle(moduleProgramSrvIndex_));
 		commandList->SetComputeRootDescriptorTable(9, srvManager_->GetGPUDescriptorHandle(moduleLutSrvIndex_));
 		commandList->SetComputeRootDescriptorTable(10, srvManager_->GetGPUDescriptorHandle(eventMatchUavIndex_));
+		commandList->SetComputeRootConstantBufferView(11, depthCameraAddress);
+		commandList->SetComputeRootDescriptorTable(12, srvManager_->GetGPUDescriptorHandle(depthSrvIndex));
 		commandList->Dispatch(1, 1, 1);
 		// prepare が書いた emitterState と eventMatches を本体が読むので両方待つ
 		D3D12_RESOURCE_BARRIER barriers[2] = {
@@ -1083,11 +1114,19 @@ void GPUSimulator::Dispatch(float deltaTime, CameraManager* camera, const std::v
 	commandList->SetComputeRootDescriptorTable(8, srvManager_->GetGPUDescriptorHandle(moduleProgramSrvIndex_));
 	commandList->SetComputeRootDescriptorTable(9, srvManager_->GetGPUDescriptorHandle(moduleLutSrvIndex_));
 	commandList->SetComputeRootDescriptorTable(10, srvManager_->GetGPUDescriptorHandle(eventMatchUavIndex_));
+	commandList->SetComputeRootConstantBufferView(11, depthCameraAddress);
+	commandList->SetComputeRootDescriptorTable(12, srvManager_->GetGPUDescriptorHandle(depthSrvIndex));
 
 	// スレッドグループ数を計算してディスパッチ (現在アクティブなパーティクル数基準)
 	uint32_t groupCount = (particleCount_ + GPUSimulator::kThreadGroupSize - 1) / GPUSimulator::kThreadGroupSize;
 	if (groupCount == 0) groupCount = 1;
 	commandList->Dispatch(groupCount, 1, 1);
+
+	// 深度を読み終わったので、書き込める状態へ戻す
+	if (depthCollisionUsable_)
+	{
+		depthSource->TransitionDepthFromComputeSRV();
+	}
 
 	// UAVバリアを張り、モジュール実行に繋ぐ
 	{

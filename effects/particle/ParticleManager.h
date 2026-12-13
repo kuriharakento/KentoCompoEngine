@@ -23,6 +23,7 @@ class ParticleEffect;
 class GPUSimulator;
 class Camera;
 class FrameConstantAllocator;
+class LightManager;
 
 /**
  * @brief パーティクルマネージャー
@@ -206,6 +207,13 @@ public:
 	SrvManager* GetSrvManager() const { return srvManager_; }
 	ParticlePipelineManager* GetPipelineManager() const { return pipeline_; }
 
+	/**
+	 * @brief エミッターのライト出力に使う LightManager を設定する
+	 * @param lightManager 所有しない。Framework が持ち、ParticleManager::Finalize の後まで生きる
+	 */
+	void SetLightManager(LightManager* lightManager) { lightManager_ = lightManager; }
+	LightManager* GetLightManager() const { return lightManager_; }
+
 	/** @brief GetInstance() のグローバルな1つか */
 	bool IsGlobal() const { return this == GetInstance(); }
 
@@ -273,6 +281,7 @@ private:
 	std::unique_ptr<ParticlePipelineManager> pipelineManager_;
 	// 使うパイプライン。グローバルの方は自分の pipelineManager_、別に作った方はグローバルの方のもの（所有しない）
 	ParticlePipelineManager* pipeline_ = nullptr;
+	LightManager* lightManager_ = nullptr; // エミッターのライト出力用。所有しない（Framework が持つ）
 	DirectXCommon* dxCommon_ = nullptr;
 	SrvManager* srvManager_ = nullptr;
 };

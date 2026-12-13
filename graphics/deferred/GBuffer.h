@@ -92,6 +92,21 @@ public:
 	void TransitionDepthFromTestAndSRV();
 
 	/**
+	 * @brief 深度を計算シェーダーから読める状態にする（PIXEL_SHADER_RESOURCE から）。終わったら TransitionDepthFromComputeSRV() で戻す
+	 * @details GPUパーティクルの深度衝突が、前フレームの深度を読むのに使う。フレームの更新中（描画パスの前）に呼ぶ前提で、そのときの深度は SceneColorResolvePass が残した状態
+	 */
+	void TransitionDepthToComputeSRV();
+	void TransitionDepthFromComputeSRV();
+
+	/**
+	 * @brief GPUパーティクルの深度衝突が読む G-Buffer を登録する（TransparentPass などが毎フレーム呼ぶ）
+	 * @param source 所有しない。破棄されると自動で外れる。nullptr で解除
+	 */
+	static void SetParticleCollisionSource(GBuffer* source);
+	/** @brief 登録されている G-Buffer。無ければ nullptr（所有しない） */
+	static GBuffer* GetParticleCollisionSource();
+
+	/**
 	 * @brief 深度バッファのSRVインデックスを取得
 	 * @return SRVインデックス
 	 */

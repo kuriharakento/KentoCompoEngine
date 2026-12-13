@@ -7,6 +7,7 @@
  * エフェクトの作成、編集、保存、読み込みが可能。
  */
 #include <string>
+#include <vector>
 #include <memory>
 #include <functional>
 #include "math/Vector3.h"
@@ -127,6 +128,29 @@ private:
 	 * @brief ツールバー（ファイル操作・再生制御・表示設定）を描画
 	 */
 	void DrawToolbar();
+
+	// シーンに試し置きしたエフェクト。一覧は Hierarchy、詳細は Inspector、移動はギズモで行う
+	struct SceneEffect
+	{
+		std::string name;  // ParticleManager 内の名前。選択もこれで指す
+		std::string label; // 一覧に出すファイル名
+		std::string path;  // 読み込んだ JSON
+		Vector3 position{};
+		bool loop = true;
+	};
+
+	/** @brief Hierarchy の欄・Inspector・ギズモを登録する */
+	void RegisterSceneTools();
+	/** @brief Hierarchy の「パーティクル」欄を描画 */
+	void DrawSceneHierarchy();
+	/** @brief 置いたエフェクトの Inspector を描画 */
+	void DrawSceneInspector(const std::string& name);
+	/** @brief 置いたエフェクトの JSON を読んで、同じ名前で出し直す */
+	bool SpawnSceneEffect(const SceneEffect& entry);
+	/** @brief ループ再生と位置の目印。シーン切り替えで消えたものは一覧から外す */
+	void UpdateSceneEffects();
+	/** @return 名前の合う試し置き。無ければ nullptr（次に一覧を変えるまで有効） */
+	SceneEffect* FindSceneEffect(const std::string& name);
 
 	/**
 	 * @brief アウトライナー（エミッター一覧＋モジュールスタック）を描画
@@ -255,6 +279,11 @@ private:
 	char newParameterNameBuffer_[96] = "User.Value";
 	int addModulePhaseFilter_ = 0;           // 0=All, 1=Spawn, 2=Update
 	std::string addModuleSelection_;         // 選択中のモジュールID
+
+	// シーンに試し置きした分。本体はグローバルの ParticleManager が持つ
+	CameraManager* cameraManager_ = nullptr; // 所有は Framework。エディタより長く生きる
+	std::vector<SceneEffect> sceneEffects_;
+	uint32_t sceneEffectSerial_ = 0;
 
 	// プレビュー制御
 	bool previewLooping_ = false;           // ループ再生フラグ

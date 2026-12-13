@@ -14,6 +14,7 @@
 #include "effects/particle/ParticleManager.h"
 #include "base/DirectXCommon.h"
 #include "manager/scene/CameraManager.h"
+#include "manager/scene/LightManager.h"
 #include <algorithm>
 #include <cmath>
 #include "effects/particle/diagnostics/ParticleDiagnostics.h"
@@ -21,7 +22,10 @@
 namespace KCE
 {
 ParticleEmitter::ParticleEmitter() = default;
-ParticleEmitter::~ParticleEmitter() = default;
+ParticleEmitter::~ParticleEmitter()
+{
+	RemoveLight();
+}
 
 void ParticleEmitter::Initialize(const std::string& name)
 {
@@ -98,6 +102,8 @@ void ParticleEmitter::Update(float deltaTime, CameraManager* camera)
 		}
 		renderer_->Update(particles_, camera);
 	}
+
+	UpdateLight();
 }
 
 ParticleManager* ParticleEmitter::GetOwner() const
@@ -337,6 +343,8 @@ void ParticleEmitter::Resume()
 
 void ParticleEmitter::Reset()
 {
+	// プールに戻ると Update が来なくなるので、ライトはここで消す
+	RemoveLight();
 	particles_.clear();
 	if (gpuSimulator_) gpuSimulator_->ClearParticles();
 	pureGpuLoopResetRequested_ = true;
@@ -375,6 +383,73 @@ void ParticleEmitter::Restart()
 	{
 		module->Reset();
 	}
+}
+
+void ParticleEmitter::RemoveLight()
+{
+	if (lightOwner_ && !lightName_.empty())
+	{
+		lightOwner_->RemovePointLight(lightName_);
+	}
+	lightName_.clear();
+	lightOwner_ = nullptr;
+}
+
+void ParticleEmitter::UpdateLight()
+{
+	LightManager* lightManager = ParticleManager::GetInstance()->GetLightManager();
+	const uint32_t activeCount = GetActiveParticleCount();
+	// ゲームと別に再生している分（エディタのプレビューなど）は、ゲームのシーンを照らさない
+	const bool wantLight = lightSettings_.enabled && enabled_ && GetOwner()->IsGlobal() && lightManager && activeCount > 0;
+	if (!wantLight)
+	{
+		RemoveLight();
+		return;
+	}
+
+	// 名前は初回だけ決める。LightManager::Clear などで消えていたら足し直す
+	static uint32_t lightSerial = 0;
+	if (lightName_.empty() || lightOwner_ != lightManager)
+	{
+		RemoveLight();
+		lightName_ = "ParticleLight_" + std::to_string(lightSerial++);
+		lightOwner_ = lightManager;
+	}
+	if (lightManager->GetPointLights().count(lightName_) == 0)
+	{
+		lightManager->AddPointLight(lightName_);
+		if (lightManager->GetPointLights().count(lightName_) == 0) return; // 上限で足せなかった
+	}
+
+	// 位置。重心はCPUシミュレーションだけ（GPUは粒子をCPUが持っていない）
+	Vector3 position = position_;
+	if (lightSettings_.followParticleCentroid && simulationMode_ == SimulationMode::CPU && !particles_.empty())
+	{
+		Vector3 sum = {};
+		for (const Particle& particle : particles_)
+		{
+			sum.x += particle.position.x;
+			sum.y += particle.position.y;
+			sum.z += particle.position.z;
+		}
+		const float inverseCount = 1.0f / static_cast<float>(particles_.size());
+		position = { sum.x * inverseCount, sum.y * inverseCount, sum.z * inverseCount };
+	}
+	position.x += lightSettings_.offset.x;
+	position.y += lightSettings_.offset.y;
+	position.z += lightSettings_.offset.z;
+
+	float intensity = lightSettings_.intensity;
+	if (lightSettings_.fullCount > 0)
+	{
+		intensity *= (std::min)(1.0f, static_cast<float>(activeCount) / static_cast<float>(lightSettings_.fullCount));
+	}
+
+	lightManager->SetPointLightPosition(lightName_, position);
+	lightManager->SetPointLightColor(lightName_, { lightSettings_.color.x, lightSettings_.color.y, lightSettings_.color.z, 1.0f });
+	lightManager->SetPointLightIntensity(lightName_, intensity);
+	lightManager->SetPointLightRadius(lightName_, lightSettings_.radius);
+	lightManager->SetPointLightDecay(lightName_, lightSettings_.decay);
 }
 
 bool ParticleEmitter::IsComplete() const

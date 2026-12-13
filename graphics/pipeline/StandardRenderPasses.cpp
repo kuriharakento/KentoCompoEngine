@@ -473,6 +473,8 @@ void TransparentPass::Execute(const RenderPassContext& ctx)
 		}
 	}
 
+	// GPUパーティクルの深度衝突が、次のフレームでこの深度を読む
+	GBuffer::SetParticleCollisionSource(gBuffer);
 	gBuffer->TransitionDepthToTestAndSRV();
 	const auto readOnlyDsv = gBuffer->GetReadOnlyDSVHandle();
 	particlePipeline->SetSceneDepthSrvIndex(gBuffer->GetDepthSRVIndex());
@@ -627,6 +629,8 @@ void ParticlePreviewPass::Execute(const RenderPassContext& ctx)
 			globalPipeline->SetSceneColorSrvIndex(grab->GetSRVIndex());
 		}
 	}
+	// GPUパーティクルの深度衝突が、次のフレームでこの深度を読む
+	GBuffer::SetParticleCollisionSource(gBuffer);
 	gBuffer->TransitionDepthToTestAndSRV();
 	const auto readOnlyDsv = gBuffer->GetReadOnlyDSVHandle();
 	commandList->OMSetRenderTargets(1, &rtv, FALSE, &readOnlyDsv);

@@ -14,7 +14,9 @@
 #include "gameobject/manager/GameObjectManager.h"
 #include "manager/editor/DebugUIManager.h"
 #endif
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 
 namespace KCE
 {
@@ -120,6 +122,8 @@ void DeferredRenderer::CreateCameraBuffer()
 
 void DeferredRenderer::CreateLightBuffer()
 {
+	static_assert(sizeof(LightBufferForGPU) <= D3D12_REQ_CONSTANT_BUFFER_ELEMENT_COUNT * 16, "LightBuffer が定数バッファの上限を超えた");
+	pointLightCandidates_.reserve(LightMaxCount::kMaxPointLightCount);
 	lightBuffer_ = dxCommon_->CreateBufferResource(sizeof(LightBufferForGPU));
 	lightBuffer_->Map(0, nullptr, reinterpret_cast<void**>(&lightBufferData_));
 
@@ -179,21 +183,35 @@ D3D12_GPU_VIRTUAL_ADDRESS DeferredRenderer::UpdateCameraBuffer(Camera* camera, F
 	return address;
 }
 
-void DeferredRenderer::UpdateLightBuffer(LightManager* lightManager, ShadowMapManager* shadowMapManager)
+D3D12_GPU_VIRTUAL_ADDRESS DeferredRenderer::UpdateLightBuffer(LightManager* lightManager, ShadowMapManager* shadowMapManager, const Vector3& cameraPosition, FrameConstantAllocator* allocator)
 {
-	if (!lightManager || !lightBufferData_) return;
+	pointLightCandidates_.clear();
+	if (!lightManager || !lightBufferData_) return lightBuffer_->GetGPUVirtualAddress();
+
+	// ビューごとに選ばれるライトが変わるので、カメラと同じくフレーム用の領域に書き分ける
+	LightBufferForGPU* buffer = lightBufferData_;
+	D3D12_GPU_VIRTUAL_ADDRESS address = lightBuffer_->GetGPUVirtualAddress();
+	if (allocator)
+	{
+		auto allocation = allocator->Allocate(sizeof(LightBufferForGPU));
+		if (allocation.cpuAddress)
+		{
+			buffer = static_cast<LightBufferForGPU*>(allocation.cpuAddress);
+			address = allocation.gpuAddress;
+		}
+	}
 
 	auto& spotLights = lightManager->GetSpotLights();
 	auto& pointLights = lightManager->GetPointLights();
 
 	// スポットライト
-	lightBufferData_->numSpotLights = static_cast<int32_t>((std::min)(spotLights.size(), static_cast<size_t>(kMaxSpotLights)));
+	buffer->numSpotLights = static_cast<int32_t>((std::min)(spotLights.size(), static_cast<size_t>(kMaxSpotLights)));
 	int spotIndex = 0;
 	for (auto& [name, light] : spotLights)
 	{
 		if (spotIndex >= kMaxSpotLights) break;
 
-		auto& gpuLight = lightBufferData_->spotLights[spotIndex];
+		auto& gpuLight = buffer->spotLights[spotIndex];
 		gpuLight.color = light.gpuData.color;
 		gpuLight.position = light.gpuData.position;
 		gpuLight.intensity = light.gpuData.intensity;
@@ -214,13 +232,36 @@ void DeferredRenderer::UpdateLightBuffer(LightManager* lightManager, ShadowMapMa
 	}
 
 	// ポイントライト
-	lightBufferData_->numPointLights = static_cast<int32_t>((std::min)(pointLights.size(), static_cast<size_t>(kMaxPointLights)));
-	int pointIndex = 0;
 	for (auto& [name, light] : pointLights)
 	{
-		if (pointIndex >= kMaxPointLights) break;
+		const float dx = light.gpuData.position.x - cameraPosition.x;
+		const float dy = light.gpuData.position.y - cameraPosition.y;
+		const float dz = light.gpuData.position.z - cameraPosition.z;
+		PointLightCandidate candidate;
+		candidate.name = &name;
+		candidate.light = &light;
+		candidate.hasShadow = light.shadowEnabled && shadowMapManager && shadowMapManager->HasPointLightShadowMap(name);
+		candidate.score = (std::max)(0.0f, std::sqrt(dx * dx + dy * dy + dz * dz) - light.gpuData.radius);
+		pointLightCandidates_.push_back(candidate);
+	}
+	// 影のあるライトを先頭に置く（影のキューブマップは先頭 kMaxPointShadows 個に対応する）。同点は名前順で、毎フレーム入れ替わらないようにする
+	std::sort(pointLightCandidates_.begin(), pointLightCandidates_.end(), [](const PointLightCandidate& a, const PointLightCandidate& b)
+	{
+		if (a.hasShadow != b.hasShadow) return a.hasShadow;
+		if (a.score != b.score) return a.score < b.score;
+		return *a.name < *b.name;
+	});
+	if (pointLightCandidates_.size() > kMaxPointLights)
+	{
+		pointLightCandidates_.resize(kMaxPointLights);
+	}
 
-		auto& gpuLight = lightBufferData_->pointLights[pointIndex];
+	buffer->numPointLights = static_cast<int32_t>(pointLightCandidates_.size());
+	uint32_t pointIndex = 0;
+	for (const PointLightCandidate& candidate : pointLightCandidates_)
+	{
+		const CPUPointLight& light = *candidate.light;
+		auto& gpuLight = buffer->pointLights[pointIndex];
 		gpuLight.color = light.gpuData.color;
 		gpuLight.position = light.gpuData.position;
 		gpuLight.intensity = light.gpuData.intensity;
@@ -228,7 +269,7 @@ void DeferredRenderer::UpdateLightBuffer(LightManager* lightManager, ShadowMapMa
 		gpuLight.decay = light.gpuData.decay;
 
 		// シャドウ
-		gpuLight.shadowEnabled = (light.shadowEnabled && shadowMapManager && shadowMapManager->HasPointLightShadowMap(name)) ? 1 : 0;
+		gpuLight.shadowEnabled = (candidate.hasShadow && pointIndex < kMaxPointShadows) ? 1 : 0;
 		if (gpuLight.shadowEnabled)
 		{
 			for (int face = 0; face < 6; ++face)
@@ -239,6 +280,7 @@ void DeferredRenderer::UpdateLightBuffer(LightManager* lightManager, ShadowMapMa
 
 		++pointIndex;
 	}
+	return address;
 }
 
 void DeferredRenderer::ExecuteLightPass(
@@ -259,7 +301,8 @@ void DeferredRenderer::ExecuteLightPass(
 
 	// バッファ更新
 	const D3D12_GPU_VIRTUAL_ADDRESS cameraAddress = UpdateCameraBuffer(camera, allocator);
-	UpdateLightBuffer(lightManager, shadowMapManager);
+	const D3D12_GPU_VIRTUAL_ADDRESS lightAddress = UpdateLightBuffer(lightManager, shadowMapManager,
+		camera ? camera->GetTranslate() : Vector3{}, allocator);
 
 	// レンダーターゲット設定
 	commandList->OMSetRenderTargets(1, &rtvHandle, FALSE, nullptr);
@@ -288,7 +331,7 @@ void DeferredRenderer::ExecuteLightPass(
 	// 2: CascadeShadowData
 	commandList->SetGraphicsRootConstantBufferView(2, lightManager->GetCascadeShadowDataGPUAddress());
 	// 3: LightBuffer (SpotLights + PointLights)
-	commandList->SetGraphicsRootConstantBufferView(3, lightBuffer_->GetGPUVirtualAddress());
+	commandList->SetGraphicsRootConstantBufferView(3, lightAddress);
 
 	// 4: G-Buffer SRV Table
 	D3D12_GPU_DESCRIPTOR_HANDLE srvHandle = srvManager_->GetGPUDescriptorHandle(gBuffer->GetSRVIndex(0));
@@ -319,17 +362,12 @@ void DeferredRenderer::ExecuteLightPass(
 	}
 
 	// 17-18: PointLight Shadow Maps (Cubemaps)
-	auto& pointLights = lightManager->GetPointLights();
-	int pointIndex = 0;
-	for (auto& [name, light] : pointLights)
+	// 影のあるライトは並びの先頭にあるので、その順にキューブマップを結ぶ
+	for (size_t i = 0; i < pointLightCandidates_.size() && i < kMaxPointShadows; ++i)
 	{
-		if (pointIndex >= kMaxPointLights) break;
-		if (light.shadowEnabled && shadowMapManager && shadowMapManager->HasPointLightShadowMap(name))
-		{
-			auto& shadowMap = shadowMapManager->GetPointLightShadowMap(name);
-			srvManager_->SetGraphicsRootDescriptorTable(17 + pointIndex, shadowMap.srvIndex);
-		}
-		++pointIndex;
+		if (!pointLightCandidates_[i].hasShadow) break;
+		auto& shadowMap = shadowMapManager->GetPointLightShadowMap(*pointLightCandidates_[i].name);
+		srvManager_->SetGraphicsRootDescriptorTable(17 + static_cast<uint32_t>(i), shadowMap.srvIndex);
 	}
 
 	// 19: トゥーン（NPR）の全体設定

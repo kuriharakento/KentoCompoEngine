@@ -108,6 +108,105 @@ ByteAddressBuffer moduleProgram : register(t2);
 StructuredBuffer<float4> moduleLut : register(t3);
 RWStructuredBuffer<uint> eventMatches : register(u5);
 
+// 深度衝突用。カメラ(b1)と、前フレームのシーン深度(t4)。DepthCollision が無いときは読まない
+cbuffer DepthCollisionCamera : register(b1)
+{
+    row_major float4x4 gCameraView;
+    row_major float4x4 gCameraProjection;
+    float3 gCameraEye;
+    float gCameraPadding;
+};
+Texture2D<float> gSceneDepth : register(t4);
+
+// 深度値をビュー空間のZにする。射影行列そのものから逆算するので、通常Z・リバースZのどちらでも合う
+float DepthToViewZ(float depth)
+{
+    return gCameraProjection[3][2] / (depth - gCameraProjection[2][2]);
+}
+
+// 画面のピクセルと深度から、ビュー空間の位置を作る
+float3 DepthPixelToViewPosition(int2 pixel, uint2 size, float depth)
+{
+    float viewZ = DepthToViewZ(depth);
+    float2 ndc = float2((pixel.x + 0.5f) / size.x * 2.0f - 1.0f, 1.0f - (pixel.y + 0.5f) / size.y * 2.0f);
+    return float3(ndc.x * viewZ / gCameraProjection[0][0], ndc.y * viewZ / gCameraProjection[1][1], viewZ);
+}
+
+// 前フレームの深度に当たったら、位置を面の手前に戻して速度を反射させる
+void ApplyDepthCollision(inout Particle p, float bounce, float friction, float thickness, bool killOnHit)
+{
+    // 面の手前に出す量（m）。めり込んで毎フレーム当たり続けるのを避ける
+    static const float kSurfaceOffset = 0.01f;
+    // 深度の「何も描いていない」判定（クリア値に近いものは背景として無視する）
+    static const float kBackgroundDepth = 0.99999f;
+
+    float4 viewPosition = mul(float4(p.position, 1.0f), gCameraView);
+    if (viewPosition.z <= 0.01f) return;
+    float4 clip = mul(viewPosition, gCameraProjection);
+    if (clip.w <= 0.0001f) return;
+    float2 ndc = clip.xy / clip.w;
+    float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+    if (any(uv < 0.0f) || any(uv >= 1.0f)) return;
+
+    uint depthWidth, depthHeight;
+    gSceneDepth.GetDimensions(depthWidth, depthHeight);
+    uint2 size = uint2(depthWidth, depthHeight);
+    int2 pixel = int2(uv * float2(size));
+    float depth = gSceneDepth.Load(int3(pixel, 0));
+    if (depth >= kBackgroundDepth || depth <= 0.0f) return;
+
+    // 粒子が面より奥で、かつ厚み以内のときだけ当たり（遮蔽物の向こうの粒子は無視）
+    float sceneZ = DepthToViewZ(depth);
+    float penetration = viewPosition.z - sceneZ;
+    if (penetration < 0.0f || penetration > thickness) return;
+
+    // 面の法線は、隣のピクセルとの差から作る。段差の向こう側を拾わないよう、深度の差が小さい側を使う
+    int2 maxPixel = int2(size) - 1;
+    int2 pixelRight = min(pixel + int2(1, 0), maxPixel);
+    int2 pixelLeft = max(pixel - int2(1, 0), 0);
+    int2 pixelDown = min(pixel + int2(0, 1), maxPixel);
+    int2 pixelUp = max(pixel - int2(0, 1), 0);
+    float depthRight = gSceneDepth.Load(int3(pixelRight, 0));
+    float depthLeft = gSceneDepth.Load(int3(pixelLeft, 0));
+    float depthDown = gSceneDepth.Load(int3(pixelDown, 0));
+    float depthUp = gSceneDepth.Load(int3(pixelUp, 0));
+    float3 center = DepthPixelToViewPosition(pixel, size, depth);
+    float3 right = DepthPixelToViewPosition(pixelRight, size, depthRight);
+    float3 left = DepthPixelToViewPosition(pixelLeft, size, depthLeft);
+    float3 down = DepthPixelToViewPosition(pixelDown, size, depthDown);
+    float3 up = DepthPixelToViewPosition(pixelUp, size, depthUp);
+    float3 tangentX = abs(right.z - center.z) < abs(center.z - left.z) ? right - center : center - left;
+    float3 tangentY = abs(down.z - center.z) < abs(center.z - up.z) ? down - center : center - up;
+    float3 normalView = cross(tangentY, tangentX);
+    if (dot(normalView, normalView) < 1e-12f) return;
+    normalView = normalize(normalView);
+    // 法線はカメラ側（ビュー空間で手前＝-Z）を向ける
+    if (normalView.z > 0.0f) normalView = -normalView;
+
+    // 面へ向かっているときだけ反射する
+    float3x3 viewRotation = (float3x3)gCameraView;
+    float3 velocityView = mul(p.velocity, viewRotation);
+    float normalSpeed = dot(velocityView, normalView);
+    if (normalSpeed < 0.0f)
+    {
+        float3 normalPart = normalSpeed * normalView;
+        float3 tangentPart = velocityView - normalPart;
+        velocityView = tangentPart * (1.0f - friction) - normalPart * bounce;
+        p.velocity = mul(velocityView, transpose(viewRotation));
+    }
+
+    // 位置は、視線に沿って面の手前へ戻す
+    float surfaceZ = max(sceneZ - kSurfaceOffset, 0.001f);
+    float3 correctedView = viewPosition.xyz * (surfaceZ / viewPosition.z);
+    float3 translation = gCameraView[3].xyz;
+    p.position = mul(correctedView - translation, transpose(viewRotation));
+
+    if (killOnHit)
+    {
+        p.age = p.lifetime;
+    }
+}
+
 float4 SampleModuleLut(uint offset, uint count, float ratio)
 {
     if (count == 0u) return 0.0f;
@@ -415,6 +514,18 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID)
             else if (easeIn != 0u) fadeT *= fadeT;
             else if (easeOut != 0u) fadeT = 1.0f - (1.0f - fadeT) * (1.0f - fadeT);
             p.color.a = lerp(asfloat(moduleProgram.Load(baseAddress + 4u)), asfloat(moduleProgram.Load(baseAddress + 8u)), fadeT);
+        }
+        else if (opcode == 11u) // DepthCollision
+        {
+            // 深度とカメラが結べているとき(+20)、ワールド空間のときだけ
+            if (simulationSpace == 0u && moduleProgram.Load(baseAddress + 20u) != 0u)
+            {
+                ApplyDepthCollision(p,
+                    asfloat(moduleProgram.Load(baseAddress + 4u)),
+                    asfloat(moduleProgram.Load(baseAddress + 8u)),
+                    asfloat(moduleProgram.Load(baseAddress + 12u)),
+                    moduleProgram.Load(baseAddress + 16u) != 0u);
+            }
         }
         else if (opcode == 10u) // Flicker
         {

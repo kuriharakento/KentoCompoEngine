@@ -283,6 +283,8 @@ private:
 	uint32_t eventCounterUavIndex_ = SrvManager::kInvalidSrvIndex;
 	uint32_t nullEventSrvIndex_ = SrvManager::kInvalidSrvIndex;
 	uint32_t nullEventCounterSrvIndex_ = SrvManager::kInvalidSrvIndex;
+	uint32_t nullDepthSrvIndex_ = SrvManager::kInvalidSrvIndex; ///< 深度衝突を使わないときに結ぶ空のSRV（読まない）
+	bool depthCollisionUsable_ = false;                         ///< このDispatchで深度衝突に使える深度とカメラがあるか
 	D3D12_RESOURCE_STATES eventBufferState_ = D3D12_RESOURCE_STATE_COMMON;
 	D3D12_RESOURCE_STATES eventCounterState_ = D3D12_RESOURCE_STATE_COMMON;
 	Microsoft::WRL::ComPtr<ID3D12Resource> ribbonPrefixBuffer_;

@@ -9,6 +9,7 @@
 #include "effects/particle/module/spawn/SpawnShapeModules.h"
 #include "effects/particle/module/spawn/SubEmitterModule.h"
 #include "effects/particle/module/update/UpdateModules.h"
+#include "effects/particle/module/update/DepthCollisionModule.h"
 #include "effects/particle/module/update/BehaviorModules.h"
 #include "effects/particle/module/update/AdvancedModules.h"
 #include "effects/particle/module/update/ForceFieldModules.h"
@@ -389,6 +390,29 @@ static std::unique_ptr<ParticleEmitter> LoadEmitter(const json& data)
 	// スケーラビリティ（無ければ無制限・倍率1）
 	emitter->SetCullDistance(data.value("cullDistance", 0.0f));
 	emitter->SetSpawnScale(data.value("spawnScale", 1.0f));
+
+	// ライト出力（無ければ無効）
+	if (data.contains("light") && data["light"].is_object())
+	{
+		const auto& lightData = data["light"];
+		constexpr float kMaxLightValue = 10000.0f;
+		EmitterLightSettings light;
+		light.enabled = lightData.value("enabled", false);
+		if (lightData.contains("color") && lightData["color"].is_object())
+		{
+			light.color = { lightData["color"].value("r", 1.0f), lightData["color"].value("g", 1.0f), lightData["color"].value("b", 1.0f) };
+		}
+		light.intensity = (std::clamp)(lightData.value("intensity", 2.0f), 0.0f, kMaxLightValue);
+		light.radius = (std::clamp)(lightData.value("radius", 4.0f), 0.01f, kMaxLightValue);
+		light.decay = (std::clamp)(lightData.value("decay", 1.0f), 0.0f, kMaxLightValue);
+		if (lightData.contains("offset") && lightData["offset"].is_object())
+		{
+			light.offset = { lightData["offset"].value("x", 0.0f), lightData["offset"].value("y", 0.0f), lightData["offset"].value("z", 0.0f) };
+		}
+		light.followParticleCentroid = lightData.value("followParticleCentroid", false);
+		light.fullCount = lightData.value("fullCount", 0u);
+		emitter->SetLightSettings(light);
+	}
 
 	// ライフサイクル設定
 	emitter->SetDuration(duration);
@@ -824,6 +848,15 @@ static std::unique_ptr<ParticleEmitter> LoadEmitter(const json& data)
 				float endSpeed = moduleData.value("endSpeed", startSpeed);
 				m->SetRotationSpeedRange(startSpeed, endSpeed);
 				m->SetEasingType(static_cast<EasingType>(moduleData.value("easingType", 0)));
+				emitter->AddModule(std::move(m));
+			}
+			else if (type == "DepthCollision")
+			{
+				auto m = std::make_unique<DepthCollisionModule>();
+				m->SetBounce((std::clamp)(moduleData.value("bounce", 0.5f), 0.0f, 1.0f));
+				m->SetFriction((std::clamp)(moduleData.value("friction", 0.0f), 0.0f, 1.0f));
+				m->SetThickness((std::clamp)(moduleData.value("thickness", 0.3f), 0.001f, 100.0f));
+				m->SetKillOnCollision(moduleData.value("killOnCollision", false));
 				emitter->AddModule(std::move(m));
 			}
 			else if (type == "FaceVelocity")
@@ -1405,6 +1438,19 @@ static void SaveEmitter(const ParticleEmitter& emitter, json& data)
 	data["minMoveDistance"] = emitter.GetMinMoveDistance();
 	data["cullDistance"] = emitter.GetCullDistance();
 	data["spawnScale"] = emitter.GetSpawnScale();
+	{
+		const EmitterLightSettings& light = emitter.GetLightSettings();
+		data["light"] = {
+			{"enabled", light.enabled},
+			{"color", {{"r", light.color.x}, {"g", light.color.y}, {"b", light.color.z}}},
+			{"intensity", light.intensity},
+			{"radius", light.radius},
+			{"decay", light.decay},
+			{"offset", {{"x", light.offset.x}, {"y", light.offset.y}, {"z", light.offset.z}}},
+			{"followParticleCentroid", light.followParticleCentroid},
+			{"fullCount", light.fullCount}
+		};
+	}
 
 	// ライフサイクル設定
 	data["duration"] = emitter.GetDuration();
@@ -1647,6 +1693,13 @@ static void SaveEmitter(const ParticleEmitter& emitter, json& data)
 			moduleData["startStrength"] = m->GetStartStrength();
 			moduleData["endStrength"] = m->GetEndStrength();
 			moduleData["easingType"] = static_cast<int>(m->GetEasingType());
+		}
+		else if (auto* m = dynamic_cast<const DepthCollisionModule*>(module))
+		{
+			moduleData["bounce"] = m->GetBounce();
+			moduleData["friction"] = m->GetFriction();
+			moduleData["thickness"] = m->GetThickness();
+			moduleData["killOnCollision"] = m->GetKillOnCollision();
 		}
 		else if (auto* m = dynamic_cast<const FaceVelocityModule*>(module))
 		{

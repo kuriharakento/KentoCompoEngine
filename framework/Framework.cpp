@@ -216,6 +216,7 @@ void Framework::Initialize()
 	// ライトマネージャーの初期化
 	lightManager_ = std::make_unique<LightManager>();
 	lightManager_->Initialize(dxCommon_.get());
+	ParticleManager::GetInstance()->SetLightManager(lightManager_.get());
 
 	// ラインマネージャーの初期化
 	LineManager::GetInstance()->Initialize(dxCommon_.get(), cameraManager_.get());
@@ -569,6 +570,7 @@ void Framework::Finalize()
 	ModelManager::GetInstance()->Finalize();
 	SkinnedModelManager::GetInstance()->Finalize();
 	ParticleManager::GetInstance()->Finalize();
+	ParticleManager::GetInstance()->SetLightManager(nullptr);
 	InstancedModelPipelineManager::GetInstance()->Finalize();
 	SkinningPipelineManager::GetInstance()->Finalize();
 	SensorInput::GetInstance()->Finalize();

@@ -11,7 +11,7 @@ namespace KCE
 namespace
 {
 	// ルートパラメータ数
-	constexpr uint32_t kSimulationRootParamCount = 11;
+	constexpr uint32_t kSimulationRootParamCount = 13;
 	constexpr uint32_t kConverterRootParamCount = 5;
 	
 	// デスクリプタレンジ数
@@ -152,6 +152,13 @@ void GPUParticlePipeline::CreateRootSignature()
 	moduleLutRange.BaseShaderRegister = 3;
 	moduleLutRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
+	// 深度衝突用: カメラ(b1)と前フレームのシーン深度(t4)
+	D3D12_DESCRIPTOR_RANGE sceneDepthRange{};
+	sceneDepthRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+	sceneDepthRange.NumDescriptors = 1;
+	sceneDepthRange.BaseShaderRegister = 4;
+	sceneDepthRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
 	D3D12_ROOT_PARAMETER rootParams[kSimulationRootParamCount]{};
 
 	// ルートパラメータ0: 定数バッファ（シミュレーションパラメータ）
@@ -203,6 +210,16 @@ void GPUParticlePipeline::CreateRootSignature()
 	rootParams[10].DescriptorTable.NumDescriptorRanges = 1;
 	rootParams[10].DescriptorTable.pDescriptorRanges = &eventMatchRange;
 	rootParams[10].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+	// ルートパラメータ11: カメラ定数バッファ(b1)。深度衝突が view / projection を読む
+	rootParams[11].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+	rootParams[11].Descriptor.ShaderRegister = 1;
+	rootParams[11].Descriptor.RegisterSpace = 0;
+	rootParams[11].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+	// ルートパラメータ12: 前フレームのシーン深度(t4)
+	rootParams[12].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+	rootParams[12].DescriptorTable.NumDescriptorRanges = 1;
+	rootParams[12].DescriptorTable.pDescriptorRanges = &sceneDepthRange;
+	rootParams[12].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
 	// ルートシグネチャをシリアライズして作成
 	D3D12_ROOT_SIGNATURE_DESC desc{};

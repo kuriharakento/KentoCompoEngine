@@ -5,6 +5,7 @@
 #include "effects/particle/module/spawn/SpawnShapeModules.h"
 #include "effects/particle/module/spawn/SubEmitterModule.h"
 #include "effects/particle/module/update/UpdateModules.h"
+#include "effects/particle/module/update/DepthCollisionModule.h"
 #include "effects/particle/module/update/AdvancedModules.h"
 #include "effects/particle/module/update/BehaviorModules.h"
 #include "effects/particle/module/update/ForceFieldModules.h"
@@ -203,7 +204,7 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	add(MakeDescriptor("AssignRibbonId", ModulePhase::Spawn, true, {}, { "RibbonId" }));
 	add(MakeDescriptor("SubEmitter", ModulePhase::Update, false));
 
-	const char* gpuUpdates[] = { "Gravity", "Drag", "ColorFade", "ScaleOverLifetime", "RotationOverLifetime", "Noise", "VelocityOverLifetime", "StretchByVelocity", "Flicker", "AlphaFade", "FaceVelocity" };
+	const char* gpuUpdates[] = { "Gravity", "Drag", "ColorFade", "ScaleOverLifetime", "RotationOverLifetime", "Noise", "VelocityOverLifetime", "StretchByVelocity", "Flicker", "AlphaFade", "FaceVelocity", "DepthCollision" };
 	for (const char* id : gpuUpdates) add(MakeDescriptor(id, ModulePhase::Update, true, { "Age", "Lifetime" }));
 	const char* cpuUpdates[] = { "Acceleration", "CurlNoise", "SizeBySpeed", "ColorBySpeed", "Collision", "KillZone", "SprintToTarget", "Attractor", "Vortex", "Orbit", "VelocityLimit", "TextureSheet", "Wind", "RotationBySpeed", "SineWave", "Spiral", "Twist", "Jitter", "ForceOverLifetime" };
 	for (const char* id : cpuUpdates) add(MakeDescriptor(id, ModulePhase::Update, false));
@@ -238,6 +239,7 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	setParams("SprintToTarget", { Vector3Parameter("target"), FloatParameter("acceleration", 1, 0, 100000), FloatParameter("arriveRadius", 0.1f, 0, 100000), BoolParameter("killOnArrive", false), FloatParameter("maxDistance", 1000, 0, 1000000), FloatParameter("speedBoost", 1, 0, 100000), BoolParameter("useSpeedCurve", false) });
 	setParams("RotationOverLifetime", { FloatParameter("startSpeed", 0, -100000, 100000), FloatParameter("endSpeed", 0, -100000, 100000), EnumParameter("easingType", 0, 0, kMaxEasingType) });
 	setParams("FaceVelocity", { BoolParameter("use2DAlignment", false) });
+	setParams("DepthCollision", { FloatParameter("bounce", 0.5f, 0, 1), FloatParameter("friction", 0, 0, 1), FloatParameter("thickness", 0.3f, 0.001f, 100), BoolParameter("killOnCollision", false) });
 	setParams("Jitter", { Vector3Parameter("amount") });
 	setParams("ForceOverLifetime", { Vector3Parameter("direction", {0,1,0}), FloatParameter("startStrength", 0, -100000, 100000), FloatParameter("endStrength", 0, -100000, 100000), EnumParameter("easingType", 0, 0, kMaxEasingType) });
 	setParams("Orbit", { FloatParameter("orbitSpeed", 90, -100000, 100000), Vector3Parameter("orbitAxis", {0,1,0}) });
@@ -274,7 +276,7 @@ ModuleDescriptorRegistry::ModuleDescriptorRegistry()
 	KCE_MODULE_FACTORY("ScaleOverLifetime", ScaleOverLifetimeModule); KCE_MODULE_FACTORY("RotationOverLifetime", RotationOverLifetimeModule);
 	KCE_MODULE_FACTORY("Noise", NoiseModule); KCE_MODULE_FACTORY("VelocityOverLifetime", VelocityOverLifetimeModule);
 	KCE_MODULE_FACTORY("StretchByVelocity", StretchByVelocityModule); KCE_MODULE_FACTORY("Flicker", FlickerModule);
-	KCE_MODULE_FACTORY("AlphaFade", AlphaFadeModule); KCE_MODULE_FACTORY("FaceVelocity", FaceVelocityModule);
+	KCE_MODULE_FACTORY("AlphaFade", AlphaFadeModule); KCE_MODULE_FACTORY("DepthCollision", DepthCollisionModule); KCE_MODULE_FACTORY("FaceVelocity", FaceVelocityModule);
 	KCE_MODULE_FACTORY("Acceleration", AccelerationModule); KCE_MODULE_FACTORY("CurlNoise", CurlNoiseModule);
 	KCE_MODULE_FACTORY("SizeBySpeed", SizeBySpeedModule); KCE_MODULE_FACTORY("ColorBySpeed", ColorBySpeedModule);
 	KCE_MODULE_FACTORY("Collision", CollisionModule); KCE_MODULE_FACTORY("KillZone", KillZoneModule);

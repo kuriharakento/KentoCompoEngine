@@ -9,7 +9,7 @@ struct PixelShaderInput
 
 // 定数
 #define MAX_SPOT_LIGHTS 8
-#define MAX_POINT_LIGHTS 2
+#define MAX_POINT_LIGHTS 32
 
 // G-Bufferテクスチャ
 Texture2D<float4> gAlbedo : register(t0);
@@ -384,6 +384,7 @@ float4 main(PixelShaderInput input) : SV_TARGET
 
     // ポイントライト
     float3 pointContribution = float3(0, 0, 0);
+    [loop]
     for (int p = 0; p < numPointLights && p < MAX_POINT_LIGHTS; ++p)
     {
         pointContribution += CalculatePointLight(pointLights[p], worldPos, normal, albedo, p, toonAmount);

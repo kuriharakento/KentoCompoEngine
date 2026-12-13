@@ -13,6 +13,7 @@
 #include "math/Vector3.h"
 #include "math/MathUtils.h"
 #include "graphics/3d/Model.h"
+#include "base/PathManager.h"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -302,10 +303,10 @@ public:
 		meshCumulativeArea_.clear();
 		if (path.empty()) return;
 
-		const size_t slash = path.find_last_of("/\\");
-		const std::string directory = slash == std::string::npos ? "." : path.substr(0, slash);
-		const std::string filename = slash == std::string::npos ? path : path.substr(slash + 1);
-		const ModelData model = Model::LoadModelFile(directory, filename);
+		// "./Resources/..." はアプリのリソースフォルダへ読み替える（テクスチャと同じ扱い）
+		const std::filesystem::path resolved = PathManager::ResolveApplicationResource(path);
+		const std::string directory = resolved.has_parent_path() ? resolved.parent_path().generic_string() : ".";
+		const ModelData model = Model::LoadModelFile(directory, resolved.filename().string());
 
 		float totalArea = 0.0f;
 		for (const MeshData& mesh : model.meshes)

@@ -6,8 +6,28 @@
 
 namespace KCE
 {
+namespace
+{
+// 深度衝突に使う G-Buffer。所有しない。GBuffer の破棄で外す
+GBuffer* g_particleCollisionSource = nullptr;
+}
+
+void GBuffer::SetParticleCollisionSource(GBuffer* source)
+{
+	g_particleCollisionSource = source;
+}
+
+GBuffer* GBuffer::GetParticleCollisionSource()
+{
+	return g_particleCollisionSource;
+}
+
 GBuffer::~GBuffer()
 {
+	if (g_particleCollisionSource == this)
+	{
+		g_particleCollisionSource = nullptr;
+	}
 	// テクスチャは ComPtr で自動解放。SRV の番号は返さないと、サブビューを作り直すたびに減っていく
 	if (!srvManager_)
 	{
@@ -215,6 +235,30 @@ void GBuffer::TransitionDepthToTestAndSRV()
 	barrier.Transition.pResource = depthBuffer_.Get();
 	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_WRITE;
 	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_DEPTH_READ | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &barrier);
+}
+
+void GBuffer::TransitionDepthToComputeSRV()
+{
+	auto* commandList = dxCommon_->GetCommandList();
+	D3D12_RESOURCE_BARRIER barrier = {};
+	barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	barrier.Transition.pResource = depthBuffer_.Get();
+	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+	barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+	commandList->ResourceBarrier(1, &barrier);
+}
+
+void GBuffer::TransitionDepthFromComputeSRV()
+{
+	auto* commandList = dxCommon_->GetCommandList();
+	D3D12_RESOURCE_BARRIER barrier = {};
+	barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+	barrier.Transition.pResource = depthBuffer_.Get();
+	barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+	barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
 	barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
 	commandList->ResourceBarrier(1, &barrier);
 }

@@ -4,6 +4,10 @@
 #include "effects/particle/ParticleManager.h"
 #include "effects/particle/editor/ParticlePreview.h"
 #include "base/PathManager.h"
+#include "base/Camera.h"
+#include "base/Logger.h"
+#include "editor/SceneGizmo.h"
+#include "editor/SelectionContext.h"
 #include "effects/particle/diagnostics/ParticleDiagnostics.h"
 #include "effects/particle/renderer/SpriteRenderer.h"
 #include "effects/particle/renderer/TrailRenderer.h"
@@ -12,6 +16,7 @@
 #include "effects/particle/module/spawn/InitialModules.h"
 #include "effects/particle/module/spawn/SpawnShapeModules.h"
 #include "effects/particle/module/update/UpdateModules.h"
+#include "effects/particle/module/update/DepthCollisionModule.h"
 #include "effects/particle/module/update/TextureSheetModule.h"
 #include "effects/particle/module/update/ForceFieldModules.h"
 #include "effects/particle/module/update/RibbonModules.h"
@@ -57,6 +62,9 @@ namespace
 
 	// デバッグ表示用のサイズ定数
 	constexpr float kAxisSize = 0.5f;
+	// シーンに試し置きするエフェクトの名前の頭と、置くときのカメラからの距離
+	constexpr const char* kSceneEffectNamePrefix = "__SceneParticle_";
+	constexpr float kSceneEffectCameraDistance = 10.0f;
 	constexpr float kMarkerSize = 0.3f;
 	constexpr float kSmallMarkerSize = 0.15f;
 	constexpr float kParticleMarkerSize = 0.05f;
@@ -82,6 +90,10 @@ ParticleEditor::~ParticleEditor()
 #ifdef USE_IMGUI
 	if (DebugUIManager::HasInstance()) {
 		DebugUIManager::GetInstance()->Unregister(this);
+	}
+	if (SceneGizmo::HasInstance())
+	{
+		SceneGizmo::GetInstance()->Unregister(this);
 	}
 #endif
 	// 現在編集中のエフェクトをマネージャーから削除
@@ -116,6 +128,7 @@ void ParticleEditor::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager,
 #ifdef USE_IMGUI
 	// 最初は閉じておく。「表示」メニューから開く
 	DebugUIManager::GetInstance()->RegisterWindow(this, kEditorWindowTitle, [this]() { this->DrawImGui(); }, EditorDock::Right, false);
+	RegisterSceneTools();
 #endif
 }
 
@@ -232,7 +245,9 @@ void ParticleEditor::SetVisible(bool visible)
 
 void ParticleEditor::Update(CameraManager* camera)
 {
-	(void)camera;
+	cameraManager_ = camera;
+	// エディタを閉じていても、置いたエフェクトはシーンに残るので先に回す
+	UpdateSceneEffects();
 
 	// 窓の開け閉め（「表示」メニューや×ボタン）に合わせ、プレビュー窓も一緒に開け閉めする
 	const bool open = DebugUIManager::GetInstance()->IsWindowVisible(kEditorWindowTitle);
@@ -836,6 +851,7 @@ namespace
 			{ "RotationOverLifetime", { "Size / Rotation", "寿命に応じて回転させる" } },
 			{ "RotationBySpeed",      { "Size / Rotation", "移動速度に応じて回転させる" } },
 			{ "FaceVelocity",         { "Size / Rotation", "回転を進行方向に合わせる" } },
+			{ "DepthCollision",       { "Collision / Lifetime", "前フレームのシーン深度に当たって跳ね返る（GPUシミュレーション専用）" } },
 			{ "Collision",            { "Collision / Lifetime", "平面・箱と衝突して跳ね返る" } },
 			{ "KillZone",             { "Collision / Lifetime", "ゾーンの内側／外側のパーティクルを消す" } },
 			{ "SubEmitter",           { "Collision / Lifetime", "生成・消滅などのイベントでサブエフェクトを出す" } },
@@ -1671,6 +1687,29 @@ void ParticleEditor::DrawEmitterPanel()
 		ImGui::SetItemTooltip("スポーン数の倍率（品質設定用）。レートとバーストの数に掛かる");
 	}
 
+	//===== ライト出力 =====//
+	if (ImGui::CollapsingHeader("Light"))
+	{
+		EmitterLightSettings light = emitter->GetLightSettings();
+		bool changed = ImGui::Checkbox("Enabled##EmitterLight", &light.enabled);
+		ImGui::SetItemTooltip("粒子が生きている間、ポイントライトを1灯足す。ディファードのポイントライトは同時に32灯まで。超えたらカメラに届きにくいものから外れる。エディタのプレビューでは点かない（ゲーム中の再生で確認する）");
+		changed |= ImGui::ColorEdit3("Color##EmitterLight", &light.color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
+		changed |= ImGui::DragFloat("Intensity##EmitterLight", &light.intensity, 0.05f, 0.0f, 100.0f);
+		changed |= ImGui::DragFloat("Radius##EmitterLight", &light.radius, 0.1f, 0.01f, 1000.0f);
+		changed |= ImGui::DragFloat("Decay##EmitterLight", &light.decay, 0.05f, 0.0f, 16.0f);
+		changed |= ImGui::DragFloat3("Offset##EmitterLight", &light.offset.x, 0.05f);
+		changed |= ImGui::Checkbox("Follow Particle Centroid", &light.followParticleCentroid);
+		ImGui::SetItemTooltip("生きている粒子の重心に置く。CPUシミュレーションのみ。粒子数ぶん毎フレーム回る");
+		int fullCount = static_cast<int>(light.fullCount);
+		if (ImGui::DragInt("Full Count", &fullCount, 1.0f, 0, 100000))
+		{
+			light.fullCount = static_cast<uint32_t>((std::max)(fullCount, 0));
+			changed = true;
+		}
+		ImGui::SetItemTooltip("0より大きいとき、生存数がこの数に届くまで強さを比例させる（粒子が減ると光も弱まる）");
+		if (changed) { emitter->SetLightSettings(light); }
+	}
+
 	//===== 追従・GPUイベント =====//
 	if (ImGui::CollapsingHeader("Follow / GPU Events"))
 	{
@@ -2287,6 +2326,19 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 
 		EasingType easing = m->GetEasingType();
 		if (DrawEasingCombo("Easing Type", &easing)) { m->SetEasingType(easing); }
+	}
+	else if (auto* m = dynamic_cast<DepthCollisionModule*>(module))
+	{
+		ImGui::TextWrapped("GPUシミュレーション専用。深度は1フレーム前で、画面に映っていない面や画面外には当たらない。ワールド空間のみ。");
+		float bounce = m->GetBounce();
+		if (ImGui::SliderFloat("Bounce", &bounce, 0.0f, 1.0f)) { m->SetBounce(bounce); }
+		float friction = m->GetFriction();
+		if (ImGui::SliderFloat("Friction", &friction, 0.0f, 1.0f)) { m->SetFriction(friction); }
+		float thickness = m->GetThickness();
+		if (ImGui::DragFloat("Thickness", &thickness, 0.01f, 0.001f, 100.0f)) { m->SetThickness(thickness); }
+		ImGui::SetItemTooltip("面の裏側をこの深さ(m)まで当たりとみなす。これより奥の粒子は、遮蔽物の向こうとして無視する");
+		bool kill = m->GetKillOnCollision();
+		if (ImGui::Checkbox("Kill On Collision", &kill)) { m->SetKillOnCollision(kill); }
 	}
 	else if (auto* m = dynamic_cast<FaceVelocityModule*>(module))
 	{
@@ -3540,5 +3592,169 @@ IModule* ParticleEditor::GetSelectedModule(ParticleEmitter* emitter) const
 		if (emitter->GetModule(i) == selectedModule_) return selectedModule_;
 	}
 	return nullptr;
+}
+
+void ParticleEditor::RegisterSceneTools()
+{
+#ifdef USE_IMGUI
+	DebugUIManager::GetInstance()->RegisterHierarchySection(this, "パーティクル", [this]() { DrawSceneHierarchy(); });
+	DebugUIManager::GetInstance()->RegisterInspector(this, SelectionKind::ParticleEffect,
+		[this](const SelectionItem& item) { DrawSceneInspector(item.name); });
+
+	GizmoTarget target;
+	target.getPose = [this](const SelectionItem& item, Matrix4x4& world, uint32_t& operations)
+	{
+		const SceneEffect* entry = FindSceneEffect(item.name);
+		if (!entry) return false;
+		world = MakeTranslateMatrix(entry->position);
+		operations = kGizmoTranslate;
+		return true;
+	};
+	target.apply = [this](const SelectionItem& item, const GizmoResult& after, uint32_t)
+	{
+		SceneEffect* entry = FindSceneEffect(item.name);
+		if (!entry) return;
+		entry->position = after.translate;
+		if (ParticleEffect* effect = ParticleManager::GetInstance()->GetEffect(entry->name)) effect->SetPosition(entry->position);
+	};
+	SceneGizmo::GetInstance()->RegisterTarget(this, SelectionKind::ParticleEffect, std::move(target));
+#endif
+}
+
+ParticleEditor::SceneEffect* ParticleEditor::FindSceneEffect(const std::string& name)
+{
+	for (SceneEffect& entry : sceneEffects_)
+	{
+		if (entry.name == name) return &entry;
+	}
+	return nullptr;
+}
+
+void ParticleEditor::DrawSceneHierarchy()
+{
+#ifdef USE_IMGUI
+	if (ImGui::SmallButton("追加...")) ImGui::OpenPopup("AddSceneParticle");
+	ImGui::SetItemTooltip("保存したパーティクルをシーンに置いて試す（シーンには保存されない）");
+	if (ImGui::BeginPopup("AddSceneParticle"))
+	{
+		ImGui::BeginChild("##List", ImVec2(260.0f, 300.0f));
+		for (const auto& file : CollectParticleFiles())
+		{
+			if (!ImGui::Selectable(file.label.c_str())) continue;
+
+			SceneEffect entry;
+			entry.name = kSceneEffectNamePrefix + std::to_string(sceneEffectSerial_++);
+			entry.label = file.label;
+			entry.path = file.path.string();
+			// 見失わないように、今のカメラの前に置く
+			if (Camera* camera = cameraManager_ ? cameraManager_->GetActiveCamera() : nullptr)
+			{
+				const Matrix4x4& world = camera->GetWorldMatrix();
+				const Vector3 eye = camera->GetTranslate();
+				entry.position = {
+					eye.x + world.m[2][0] * kSceneEffectCameraDistance,
+					eye.y + world.m[2][1] * kSceneEffectCameraDistance,
+					eye.z + world.m[2][2] * kSceneEffectCameraDistance };
+			}
+			if (SpawnSceneEffect(entry))
+			{
+				SelectionItem item;
+				item.kind = SelectionKind::ParticleEffect;
+				item.name = entry.name;
+				sceneEffects_.push_back(std::move(entry));
+				SelectionContext::GetInstance()->Select(item);
+			}
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndChild();
+		ImGui::EndPopup();
+	}
+
+	const SelectionItem& primary = SelectionContext::GetInstance()->GetPrimary();
+	for (const SceneEffect& entry : sceneEffects_)
+	{
+		const bool isSelected = primary.kind == SelectionKind::ParticleEffect && primary.name == entry.name;
+		ImGui::PushID(entry.name.c_str());
+		if (ImGui::Selectable(entry.label.c_str(), isSelected))
+		{
+			SelectionItem item;
+			item.kind = SelectionKind::ParticleEffect;
+			item.name = entry.name;
+			SelectionContext::GetInstance()->Select(item);
+		}
+		ImGui::PopID();
+	}
+#endif
+}
+
+void ParticleEditor::DrawSceneInspector(const std::string& name)
+{
+#ifdef USE_IMGUI
+	SceneEffect* entry = FindSceneEffect(name);
+	if (!entry) return;
+
+	ImGui::SeparatorText("パーティクル（試し置き）");
+	ImGui::TextWrapped("%s", entry->path.c_str());
+	ParticleManager* scene = ParticleManager::GetInstance();
+	ParticleEffect* effect = scene->GetEffect(entry->name);
+	if (ImGui::DragFloat3("位置", &entry->position.x, 0.1f) && effect) effect->SetPosition(entry->position);
+	ImGui::Checkbox("ループ", &entry->loop);
+	if (ImGui::Button("最初から再生") && effect) effect->Play();
+	ImGui::SameLine();
+	if (ImGui::Button("ファイルを読み直す")) SpawnSceneEffect(*entry);
+	ImGui::SetItemTooltip("パーティクルエディタで保存した内容を反映する");
+	ImGui::SameLine();
+	if (ImGui::Button("削除"))
+	{
+		scene->RemoveEffect(std::string(entry->name));
+		scene->PurgeEffectPools();
+		std::erase_if(sceneEffects_, [&name](const SceneEffect& other) { return other.name == name; });
+		SelectionContext::GetInstance()->ClearSelection();
+	}
+#endif
+}
+
+bool ParticleEditor::SpawnSceneEffect(const SceneEffect& entry)
+{
+	std::unique_ptr<ParticleEffect> effect = ParticleEffect::LoadFromFile(entry.path);
+	if (!effect)
+	{
+		Logger::Log("パーティクルを読み込めませんでした: " + entry.path + "\n");
+		return false;
+	}
+
+	ParticleManager* scene = ParticleManager::GetInstance();
+	if (scene->RemoveEffect(std::string(entry.name)))
+	{
+		// 前の分は使い回さないので、GPU バッファを持ち続けないように手放す
+		scene->PurgeEffectPools();
+	}
+	effect->Initialize(entry.name);
+	effect->SetAutoRemove(false);
+	effect->SetPosition(entry.position);
+	effect->Play();
+	scene->AddEffect(std::move(effect));
+	return true;
+}
+
+void ParticleEditor::UpdateSceneEffects()
+{
+	ParticleManager* scene = ParticleManager::GetInstance();
+	// シーン切り替えの Clear で本体が消えたものは、一覧からも外す
+	std::erase_if(sceneEffects_, [scene](const SceneEffect& entry) { return scene->GetEffect(entry.name) == nullptr; });
+
+	for (const SceneEffect& entry : sceneEffects_)
+	{
+		ParticleEffect* effect = scene->GetEffect(entry.name);
+		if (entry.loop && effect->IsFinished()) effect->Play();
+
+#ifdef USE_IMGUI
+		const SelectionItem& primary = SelectionContext::GetInstance()->GetPrimary();
+		if (primary.kind == SelectionKind::ParticleEffect && primary.name == entry.name)
+		{
+			if (LineManager* lines = LineManager::GetInstance()) lines->DrawAxis(entry.position, kAxisSize);
+		}
+#endif
+	}
 }
 } // namespace KCE

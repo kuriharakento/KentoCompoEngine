@@ -24,6 +24,25 @@ class DirectXCommon;
 class SrvManager;
 class GPUSimulator;
 class ParticleManager;
+class LightManager;
+
+/**
+ * @brief エミッターが出すポイントライトの設定
+ *
+ * - 粒子が1つでも生きている間だけ、LightManager にポイントライトを1灯足す
+ * - ディファードのポイントライトは同時に32灯まで（超えたらカメラに届きにくいものから外れる）。影は2灯まで
+ */
+struct EmitterLightSettings
+{
+	bool enabled = false;
+	Vector3 color = { 1.0f, 1.0f, 1.0f };
+	float intensity = 2.0f;
+	float radius = 4.0f;
+	float decay = 1.0f;
+	Vector3 offset = {};
+	bool followParticleCentroid = false; // true: 生きている粒子の重心に置く（CPUシミュレーションのみ。毎フレーム粒子数ぶん回る）
+	uint32_t fullCount = 0;              // 0 より大きいとき、生存数がこの数に届くまで強さを比例させる
+};
 
 /**
  * @brief パーティクル実行コンテキスト
@@ -164,6 +183,10 @@ public:
 	 */
 	void SetSpawnScale(float scale) { spawnScale_ = (std::clamp)(scale, 0.0f, 1.0f); }
 	float GetSpawnScale() const { return spawnScale_; }
+
+	/** @brief エミッターのライト設定。変更は次の Update から効く */
+	void SetLightSettings(const EmitterLightSettings& settings) { lightSettings_ = settings; }
+	const EmitterLightSettings& GetLightSettings() const { return lightSettings_; }
 	void SetMinMoveDistance(float distance) { minMoveDistance_ = distance; }
 	float GetMinMoveDistance() const { return minMoveDistance_; }
 
@@ -313,5 +336,15 @@ private:
 	float cullDistance_ = 0.0f;                     ///< この距離より遠いとスポーンしない。0 以下で無制限
 	float spawnScale_ = 1.0f;                       ///< スポーン数の倍率(設定値)
 	float effectiveSpawnScale_ = 1.0f;              ///< 距離カリング込みの今フレームの倍率
+
+	//===== ライト出力 =====//
+	/** @brief ライトを足す・更新する・外す。Update の最後に呼ぶ */
+	void UpdateLight();
+	/** @brief 足してあるライトを外す */
+	void RemoveLight();
+
+	EmitterLightSettings lightSettings_;
+	std::string lightName_;                         ///< LightManager に足した名前。空なら足していない
+	LightManager* lightOwner_ = nullptr;            ///< ライトを足した LightManager。所有しない（Framework が持ち、エミッターより長く生きる）
 };
 } // namespace KCE
