@@ -125,9 +125,11 @@ void ShadowMapPipeline::CreatePipelineState()
 	rasterizerDesc.FillMode = D3D12_FILL_MODE_SOLID;
 	rasterizerDesc.CullMode = D3D12_CULL_MODE_BACK;
 	rasterizerDesc.FrontCounterClockwise = FALSE;
+	// 斜めの面ほど深度をずらして、シャドウアクネ（縞模様）を抑える
+	constexpr float kSlopeScaledDepthBias = 2.0f;
 	rasterizerDesc.DepthBias = 0;
 	rasterizerDesc.DepthBiasClamp = 0.0f;
-	rasterizerDesc.SlopeScaledDepthBias = 0.0f;
+	rasterizerDesc.SlopeScaledDepthBias = kSlopeScaledDepthBias;
 	rasterizerDesc.DepthClipEnable = TRUE;
 	rasterizerDesc.MultisampleEnable = FALSE;
 	rasterizerDesc.AntialiasedLineEnable = FALSE;

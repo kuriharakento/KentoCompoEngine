@@ -8,6 +8,7 @@
 #include "base/Logger.h"
 // camera
 #include "base/Camera.h"
+#include "graphics/shadow/ShadowMap.h"
 // math
 #include "math/Easing.h"
 #include "math/MatrixFunc.h"
@@ -1266,7 +1267,7 @@ void LightManager::UpdateCascadeShadowMatrices(Camera* camera, float nearPlane, 
 	if (!camera) return;
 
 	// シャドウマップ解像度（テクセルスナップ計算用）
-	const float shadowMapSize = 2048.0f;
+	const float shadowMapSize = static_cast<float>(ShadowMapConfig::kCascadeResolution);
 	
 	// カスケード分割距離を計算（対数/線形ハイブリッド - PSSM方式）
 	const float lambda = 0.5f; // Splitを調整（0.75 -> 0.5）して近距離のカバー率を上げる

@@ -176,7 +176,9 @@ float CalculateCascadeShadow(float3 worldPos, float viewDepth)
     float bias = 0.0005f;
     
     float shadow = 0.0f;
-    float2 texelSize = 1.0f / 2048.0f;
+    // ShadowMapConfig::kCascadeResolution と同じ値にしておく
+    static const float kCascadeShadowMapSize = 2048.0f;
+    float2 texelSize = 1.0f / kCascadeShadowMapSize;
     
     for (int x = -1; x <= 1; ++x)
     {
