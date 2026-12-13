@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "camerawork/editor/EditorOrbitCamera.h"
+#include "math/Vector3.h"
 
 namespace KCE
 {
@@ -60,6 +61,12 @@ public:
 	/** @brief 窓を開く・閉じる（エディタの開閉に合わせる） */
 	void SetVisible(bool visible);
 
+	/** @brief 2D（画面座標）のエフェクトを見るときは true。枠を出して、左ドラッグで位置を動かせるようにする */
+	void SetScreenMode(bool enabled) { screenMode_ = enabled; }
+
+	/** @return 前回呼んでから左ドラッグした量（画面のピクセル） */
+	Vector3 ConsumeScreenDrag();
+
 	/** @brief 背景色 */
 	void SetBackgroundColor(float r, float g, float b);
 
@@ -92,5 +99,7 @@ private:
 	float backgroundColor_[3] = { 0.12f, 0.12f, 0.14f };
 	// 窓が見えているか（見えていない間は描かない）
 	bool visible_ = false;
+	bool screenMode_ = false;
+	Vector3 screenDrag_ = {};
 };
 } // namespace KCE

@@ -49,7 +49,8 @@ void ParticleEmitter::Update(float deltaTime, CameraManager* camera)
 
 	// スポーン倍率。カメラから遠いエミッターは 0（既存の粒子は寿命まで残る）
 	effectiveSpawnScale_ = spawnScale_;
-	if (cullDistance_ > 0.0f && camera && camera->GetActiveCamera())
+	// 画面座標のエミッターはカメラからの距離に意味が無いので、間引かない
+	if (!IsScreenSpace() && cullDistance_ > 0.0f && camera && camera->GetActiveCamera())
 	{
 		const Matrix4x4& cameraWorld = camera->GetActiveCamera()->GetWorldMatrix();
 		const float dx = position_.x - cameraWorld.m[3][0];
@@ -111,9 +112,14 @@ ParticleManager* ParticleEmitter::GetOwner() const
 	return owner_ ? owner_ : ParticleManager::GetInstance();
 }
 
-void ParticleEmitter::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants)
+bool ParticleEmitter::IsScreenSpace() const
 {
-	if (renderer_)
+	return renderer_ && renderer_->GetType() == RendererType::Sprite;
+}
+
+void ParticleEmitter::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants, bool screenSpace)
+{
+	if (renderer_ && IsScreenSpace() == screenSpace)
 	{
 		if (simulationMode_ == SimulationMode::GPU && gpuSimulator_ && gpuSimulator_->IsInitialized() && gpuSimulator_->IsPureGPUPath())
 		{
@@ -400,7 +406,7 @@ void ParticleEmitter::UpdateLight()
 	LightManager* lightManager = ParticleManager::GetInstance()->GetLightManager();
 	const uint32_t activeCount = GetActiveParticleCount();
 	// ゲームと別に再生している分（エディタのプレビューなど）は、ゲームのシーンを照らさない
-	const bool wantLight = lightSettings_.enabled && enabled_ && GetOwner()->IsGlobal() && lightManager && activeCount > 0;
+	const bool wantLight = lightSettings_.enabled && enabled_ && GetOwner()->IsGlobal() && !IsScreenSpace() && lightManager && activeCount > 0;
 	if (!wantLight)
 	{
 		RemoveLight();

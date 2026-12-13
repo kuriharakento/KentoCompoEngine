@@ -33,6 +33,7 @@ void ParticlePipelineManager::Initialize(DirectXCommon* dxCommon)
 		CreateGraphicsPipelineState(mode, false, true);
 		CreateGraphicsPipelineState(mode, true, true);
 		CreateGraphicsPipelineState(mode, false, false);
+		CreateGraphicsPipelineState(mode, false, false, true);
 	}
 
 	// リボン用パイプラインを生成
@@ -44,7 +45,7 @@ void ParticlePipelineManager::Initialize(DirectXCommon* dxCommon)
 	}
 	prewarmMilliseconds_ = std::chrono::duration<double, std::milli>(
 		std::chrono::steady_clock::now() - prewarmStart).count();
-	Logger::Log("Particle selective-bloom PSO prewarm: " + std::to_string(prewarmMilliseconds_) + " ms (54 permutations)\n");
+	Logger::Log("Particle selective-bloom PSO prewarm: " + std::to_string(prewarmMilliseconds_) + " ms (63 permutations)\n");
 }
 
 ID3D12PipelineState* ParticlePipelineManager::GetPipelineState(BlendMode mode, bool bloomEnabled) const
@@ -58,6 +59,13 @@ ID3D12PipelineState* ParticlePipelineManager::GetPipelineState(BlendMode mode, b
 	}
 	const auto fallback = pipelines.find(BlendMode::Alpha);
 	return fallback != pipelines.end() ? fallback->second.Get() : nullptr;
+}
+
+ID3D12PipelineState* ParticlePipelineManager::GetDisplayPipelineState(BlendMode mode) const
+{
+	auto it = displayPipelines_.find(mode);
+	if (it == displayPipelines_.end()) it = displayPipelines_.find(BlendMode::Alpha);
+	return it != displayPipelines_.end() ? it->second.Get() : nullptr;
 }
 
 void ParticlePipelineManager::CreateRootSignature()
@@ -205,7 +213,7 @@ void ParticlePipelineManager::CreateRootSignature()
 	assert(SUCCEEDED(hr));
 }
 
-void ParticlePipelineManager::CreateGraphicsPipelineState(BlendMode mode, bool bloomEnabled, bool bloomTargetEnabled)
+void ParticlePipelineManager::CreateGraphicsPipelineState(BlendMode mode, bool bloomEnabled, bool bloomTargetEnabled, bool displayOutput)
 {
 	// ルートシグネチャは初期化時に生成済みとする
 	HRESULT hr;
@@ -329,7 +337,9 @@ void ParticlePipelineManager::CreateGraphicsPipelineState(BlendMode mode, bool b
 	graphicsPipelineStateDesc.DepthStencilState = depthStencilDesc;
 	graphicsPipelineStateDesc.DSVFormat = DXGI_FORMAT_D24_UNORM_S8_UINT;
 	graphicsPipelineStateDesc.NumRenderTargets = bloomTargetEnabled ? 2 : 1;
-	graphicsPipelineStateDesc.RTVFormats[0] = kSceneColorFormat;
+	graphicsPipelineStateDesc.RTVFormats[0] = displayOutput ? kDisplayColorFormat : kSceneColorFormat;
+	// 2D は描いた順に重ねるので深度を使わない
+	if (displayOutput) graphicsPipelineStateDesc.DepthStencilState.DepthEnable = false;
 	if (bloomTargetEnabled)
 	{
 		graphicsPipelineStateDesc.RTVFormats[1] = kSceneColorFormat;
@@ -354,8 +364,9 @@ void ParticlePipelineManager::CreateGraphicsPipelineState(BlendMode mode, bool b
 	if (SUCCEEDED(hr)) ++psoCreationCount_;
 
 	// 生成したパイプラインステートをマップに登録
-	auto& target = !bloomTargetEnabled ? singleTargetPipelines_
-		: (bloomEnabled ? bloomPipelines_ : pipelines_);
+	auto& target = displayOutput ? displayPipelines_
+		: (!bloomTargetEnabled ? singleTargetPipelines_
+			: (bloomEnabled ? bloomPipelines_ : pipelines_));
 	target[mode] = pipelineState;
 }
 

@@ -644,6 +644,13 @@ void ParticlePreviewPass::Execute(const RenderPassContext& ctx)
 	commandList->OMSetRenderTargets(1, &rtv, FALSE, &readOnlyDsv);
 	globalPipeline->SetSceneDepthSrvIndex(gBuffer->GetDepthSRVIndex());
 	particles->Draw(camera, ctx.frameConstantAllocator);
+	// 2D はプレビューの中で 16:9 を保つ
+	const float viewWidth = static_cast<float>(ctx.view->GetWidth());
+	const float viewHeight = static_cast<float>(ctx.view->GetHeight());
+	const Vector4 rect = ParticleManager::ComputeScreenRect(viewWidth, viewHeight);
+	const D3D12_VIEWPORT screenViewport = { rect.x * viewWidth, rect.y * viewHeight, rect.z * viewWidth, rect.w * viewHeight, 0.0f, 1.0f };
+	commandList->RSSetViewports(1, &screenViewport);
+	particles->DrawScreen(ctx.frameConstantAllocator);
 	globalPipeline->SetSceneDepthSrvIndex(ParticlePipelineManager::kInvalidSceneDepthSrv);
 	globalPipeline->SetSceneColorSrvIndex(ParticlePipelineManager::kInvalidSceneDepthSrv);
 	gBuffer->TransitionDepthFromTestAndSRV();
@@ -772,6 +779,16 @@ void Sprite2DPass::Execute(const RenderPassContext& ctx)
 	if (ctx.spriteAnimationEditor)
 	{
 		ctx.spriteAnimationEditor->DrawScenePreview();
+	}
+
+	// 画面座標の Sprite パーティクルは、シーンの 2D より手前に重ねる
+	if (auto* pipeline = ParticleManager::GetInstance()->GetPipelineManager())
+	{
+		pipeline->SetDisplayOutputEnabled(true);
+		ParticleManager::GetInstance()->DrawScreen(ctx.frameConstantAllocator);
+		pipeline->SetDisplayOutputEnabled(false);
+		// ルートシグネチャが変わったので、続く 2D のために戻す
+		ApplyCommon2DRenderingSetting(ctx);
 	}
 
 	// 歌詞や会話はシーンの 2D より手前に重ねる

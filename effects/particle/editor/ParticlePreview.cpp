@@ -6,6 +6,7 @@
 #include "base/Camera.h"
 #include "base/RenderTexture.h"
 #include "effects/particle/ParticleManager.h"
+#include "graphics/2d/Sprite.h"
 #include "graphics/view/ISubViewProvider.h"
 #include "graphics/view/RenderView.h"
 #include "manager/editor/DebugUIManager.h"
@@ -117,7 +118,8 @@ void ParticlePreview::Update()
 
 	// ラインは描いたときに空になるが、窓が閉じていて描かれなかった分も溜めないよう、ここで毎回空にする
 	lines_->Clear();
-	if (showGrid_)
+	// 2D では 3D のグリッドは目安にならないので出さない
+	if (showGrid_ && !screenMode_)
 	{
 		lines_->DrawGrid(20.0f, 1.0f, { 0.35f, 0.35f, 0.38f, 1.0f });
 	}
@@ -167,7 +169,7 @@ void ParticlePreview::DrawImGui()
 	ImGui::SameLine();
 	ImGui::Checkbox("グリッド", &showGrid_);
 	ImGui::SameLine();
-	ImGui::TextDisabled("右ドラッグ: 回る / 中ドラッグ: 移動 / ホイール: 寄る / F: 戻す");
+	ImGui::TextDisabled(screenMode_ ? "左ドラッグ: エフェクトを動かす（枠はゲームの画面 1920x1080）" : "右ドラッグ: 回る / 中ドラッグ: 移動 / ホイール: 寄る / F: 戻す");
 
 	ImVec2 imageSize = ImGui::GetContentRegionAvail();
 	imageSize.x = (std::max)(imageSize.x, 1.0f);
@@ -208,8 +210,43 @@ void ParticlePreview::DrawImGui()
 	visible_ = true;
 
 	ImGui::Image(static_cast<ImTextureID>(view_->GetDisplayTexture()->GetGPUHandle().ptr), imageSize);
-	orbit_.HandleInput(ImGui::IsItemHovered());
+	if (!screenMode_)
+	{
+		orbit_.HandleInput(ImGui::IsItemHovered());
+	}
+	else
+	{
+		// 描く側と同じ範囲（ビューの大きさから求めた割合）に枠と中心を出す
+		const Vector4 rect = ParticleManager::ComputeScreenRect(static_cast<float>(viewWidth_), static_cast<float>(viewHeight_));
+		const ImVec2 origin = ImGui::GetItemRectMin();
+		const ImVec2 frameMin(origin.x + rect.x * imageSize.x, origin.y + rect.y * imageSize.y);
+		const ImVec2 size(rect.z * imageSize.x, rect.w * imageSize.y);
+		const ImVec2 center(frameMin.x + size.x * 0.5f, frameMin.y + size.y * 0.5f);
+		constexpr ImU32 kFrameColor = IM_COL32(255, 255, 255, 90);
+		constexpr float kCenterMarkSize = 8.0f;
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		drawList->AddRect(frameMin, ImVec2(frameMin.x + size.x, frameMin.y + size.y), kFrameColor);
+		drawList->AddLine(ImVec2(center.x - kCenterMarkSize, center.y), ImVec2(center.x + kCenterMarkSize, center.y), kFrameColor);
+		drawList->AddLine(ImVec2(center.x, center.y - kCenterMarkSize), ImVec2(center.x, center.y + kCenterMarkSize), kFrameColor);
+
+		// 画像の上で掴んだドラッグだけを拾う。窓ごと動かないように、透明なボタンを重ねる
+		ImGui::SetCursorScreenPos(origin);
+		ImGui::InvisibleButton("##ScreenDrag", imageSize);
+		if (ImGui::IsItemActive() && size.x > 0.0f)
+		{
+			const float pixelsPerPoint = Sprite::kCoordinateWidth / size.x;
+			screenDrag_.x += ImGui::GetIO().MouseDelta.x * pixelsPerPoint;
+			screenDrag_.y += ImGui::GetIO().MouseDelta.y * pixelsPerPoint;
+		}
+	}
 #endif
+}
+
+Vector3 ParticlePreview::ConsumeScreenDrag()
+{
+	const Vector3 drag = screenDrag_;
+	screenDrag_ = {};
+	return drag;
 }
 
 void ParticlePreview::RecreateView(uint32_t width, uint32_t height)

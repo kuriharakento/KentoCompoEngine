@@ -56,6 +56,11 @@ public:
      */
 	ID3D12PipelineState* GetPipelineState(BlendMode mode, bool bloomEnabled = false) const;
 	void SetSelectiveBloomOutputEnabled(bool enabled) { selectiveBloomOutputEnabled_ = enabled; }
+	/** @brief 画面の出力先（8bit）へ描く間だけ true。2D の Sprite パーティクルが使う PSO を切り替える */
+	void SetDisplayOutputEnabled(bool enabled) { displayOutputEnabled_ = enabled; }
+	bool IsDisplayOutputEnabled() const { return displayOutputEnabled_; }
+	/** @return 画面の出力先へ描く用の PSO。深度は使わない */
+	ID3D12PipelineState* GetDisplayPipelineState(BlendMode mode) const;
 
 	/**
 	 * @brief いま描いているビューのシーン深度のSRVを設定する
@@ -110,7 +115,7 @@ private:
      * @brief グラフィックスパイプラインステートの生成
      * @param mode 生成するブレンドモード
      */
-	void CreateGraphicsPipelineState(BlendMode mode, bool bloomEnabled, bool bloomTargetEnabled);
+	void CreateGraphicsPipelineState(BlendMode mode, bool bloomEnabled, bool bloomTargetEnabled, bool displayOutput = false);
 
     /**
      * @brief リボン用ルートシグネチャの生成
@@ -127,6 +132,8 @@ private:
     std::unordered_map<BlendMode, Microsoft::WRL::ComPtr<ID3D12PipelineState>> pipelines_; // ブレンドモード別パイプラインステート
     std::unordered_map<BlendMode, Microsoft::WRL::ComPtr<ID3D12PipelineState>> bloomPipelines_;
 	std::unordered_map<BlendMode, Microsoft::WRL::ComPtr<ID3D12PipelineState>> singleTargetPipelines_;
+	std::unordered_map<BlendMode, Microsoft::WRL::ComPtr<ID3D12PipelineState>> displayPipelines_;
+	bool displayOutputEnabled_ = false;
 
     // リボン用パイプライン
     Microsoft::WRL::ComPtr<ID3D12RootSignature> ribbonRootSignature_;

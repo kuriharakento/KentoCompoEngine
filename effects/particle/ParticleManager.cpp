@@ -1,4 +1,5 @@
 #include "ParticleManager.h"
+#include "graphics/2d/Sprite.h"
 #include <cassert>
 #include "ParticleEffect.h"
 #include "base/DirectXCommon.h"
@@ -189,7 +190,7 @@ bool ParticleManager::UsesSceneColor() const
 	auto usesDistortion = [](const ParticleEmitter* emitter)
 	{
 		const IRenderer* renderer = emitter ? emitter->GetRenderer() : nullptr;
-		return renderer && renderer->GetType() != RendererType::Ribbon && renderer->GetDistortionSettings().enabled;
+		return renderer && renderer->GetType() == RendererType::Mesh && renderer->GetDistortionSettings().enabled;
 	};
 	for (const auto& effect : effects_)
 	{
@@ -236,13 +237,52 @@ void ParticleManager::Draw(const Camera* camera, FrameConstantAllocator* allocat
 	// エフェクトの描画
 	for (auto& effect : effects_)
 	{
-		effect->Draw(dxCommon_, srvManager_, viewConstants);
+		effect->Draw(dxCommon_, srvManager_, viewConstants, false);
 	}
 
 	// 直接追加されたエミッターの描画（後方互換）
 	for (auto& emitter : emitters_)
 	{
-		emitter->Draw(dxCommon_, srvManager_, viewConstants);
+		emitter->Draw(dxCommon_, srvManager_, viewConstants, false);
+	}
+}
+
+Vector4 ParticleManager::ComputeScreenRect(float width, float height)
+{
+	if (width <= 0.0f || height <= 0.0f) return { 0.0f, 0.0f, 1.0f, 1.0f };
+	const float scale = (std::min)(width / Sprite::kCoordinateWidth, height / Sprite::kCoordinateHeight);
+	const float rectWidth = Sprite::kCoordinateWidth * scale / width;
+	const float rectHeight = Sprite::kCoordinateHeight * scale / height;
+	return { (1.0f - rectWidth) * 0.5f, (1.0f - rectHeight) * 0.5f, rectWidth, rectHeight };
+}
+
+void ParticleManager::DrawScreen(FrameConstantAllocator* allocator)
+{
+	if (effects_.empty() && emitters_.empty()) return;
+	if (!allocator) return;
+
+	const auto allocation = allocator->Allocate(sizeof(ParticleViewConstants));
+	if (!allocation.cpuAddress || allocation.gpuAddress == 0) return;
+	auto* constants = static_cast<ParticleViewConstants*>(allocation.cpuAddress);
+	// 2D スプライトと同じ正射影。Z は使わないので 0 に潰して、奥行きの値でクリップされないようにする
+	Matrix4x4 projection = MakeOrthographicMatrix(0.0f, 0.0f, Sprite::kCoordinateWidth, Sprite::kCoordinateHeight, 0.0f, 1.0f);
+	projection.m[2][2] = 0.0f;
+	projection.m[3][2] = 0.0f;
+	constants->viewProjection = projection;
+	// 板ポリは一辺 2 なので半分にして「大きさ = ピクセル」にする。Y が下向きの座標なので絵は上下を戻す
+	constants->billboard = MakeScaleMatrix({ 0.5f, -0.5f, 1.0f });
+	constants->invProjection = MakeIdentity4x4();
+	constants->hasSceneDepth = 0u;
+	constants->hasSceneColor = 0u;
+
+	dxCommon_->GetCommandList()->SetGraphicsRootSignature(pipeline_->GetRootSignature());
+	for (auto& effect : effects_)
+	{
+		effect->Draw(dxCommon_, srvManager_, allocation.gpuAddress, true);
+	}
+	for (auto& emitter : emitters_)
+	{
+		emitter->Draw(dxCommon_, srvManager_, allocation.gpuAddress, true);
 	}
 }
 

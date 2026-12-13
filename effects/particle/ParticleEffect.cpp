@@ -100,11 +100,11 @@ void ParticleEffect::Update(float deltaTime, CameraManager* camera)
 	}
 }
 
-void ParticleEffect::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants)
+void ParticleEffect::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants, bool screenSpace)
 {
 	for (auto& emitter : emitters_)
 	{
-		emitter->Draw(dxCommon, srvManager, viewConstants);
+		emitter->Draw(dxCommon, srvManager, viewConstants, screenSpace);
 	}
 }
 

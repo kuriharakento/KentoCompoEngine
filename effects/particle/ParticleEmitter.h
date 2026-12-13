@@ -70,7 +70,10 @@ public:
 
 	void Initialize(const std::string& name);
 	void Update(float deltaTime, CameraManager* camera);
-	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants);
+	/** @param screenSpace true なら画面座標で描くもの（Sprite）だけ、false ならそれ以外だけを描く */
+	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants, bool screenSpace);
+	/** @return 画面座標で描くエミッターなら true */
+	bool IsScreenSpace() const;
 
 	void AddModule(std::unique_ptr<IModule> module);
 	void SetRenderer(std::unique_ptr<IRenderer> renderer);

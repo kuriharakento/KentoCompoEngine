@@ -137,21 +137,12 @@ void SpriteRenderer::Update(const std::vector<Particle>& particles, CameraManage
 		return;
 	}
 
-	// ビルボードとViewProjectionは描画時のビュー定数で合成する。ここでカメラを使うのは距離ソートのときだけ
+	// 画面座標で描くのでカメラは使わない。重なりは生成順
+	(void)camera;
 	instanceCount_ = 0;
-	const std::vector<SortKey>* order = nullptr;
-	if (sortByDistance_ && camera && camera->GetActiveCamera())
-	{
-		const Matrix4x4& cameraWorld = camera->GetActiveCamera()->GetWorldMatrix();
-		order = &BuildBackToFrontOrder(particles,
-			{ cameraWorld.m[3][0], cameraWorld.m[3][1], cameraWorld.m[3][2] },
-			{ cameraWorld.m[2][0], cameraWorld.m[2][1], cameraWorld.m[2][2] });
-	}
-	const size_t count = order ? order->size() : particles.size();
-	for (size_t i = 0; i < count; ++i)
+	for (const Particle& particle : particles)
 	{
 		if (instanceCount_ >= kMaxParticles) break;
-		const Particle& particle = order ? particles[(*order)[i].index] : particles[i];
 		if (!particle.IsAlive()) continue;
 
 		UpdateInstanceData(particle);
@@ -254,7 +245,10 @@ void SpriteRenderer::Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12
 	auto pipelineManager = ParticleManager::GetInstance()->GetPipelineManager();
 
 	// パイプライン設定
-	commandList->SetPipelineState(pipelineManager->GetPipelineState(blendMode_, emissiveSettings_.enabled));
+	// 画面の出力先とエディタのプレビュー（HDR）で、描画先の形式が違う
+	commandList->SetPipelineState(pipelineManager->IsDisplayOutputEnabled()
+		? pipelineManager->GetDisplayPipelineState(blendMode_)
+		: pipelineManager->GetPipelineState(blendMode_, emissiveSettings_.enabled));
 	commandList->SetGraphicsRootSignature(pipelineManager->GetRootSignature());
 
 	// プリミティブトポロジ設定
@@ -321,7 +315,8 @@ void SpriteRenderer::UpdateInstanceData(const Particle& particle)
 		instancingData_[instanceCount_].world = worldMatrix;
 		instancingData_[instanceCount_].color = particle.color;
 		instancingData_[instanceCount_].uvOffsetScale = MakeSheetUvOffsetScale(particle.spriteIndex, sheetColumns_, sheetRows_);
-		instancingData_[instanceCount_].billboard = isBillboard_ ? 1u : 0u;
+		// 画面用のビュー定数（大きさの半分化と上下反転）を必ず通す
+		instancingData_[instanceCount_].billboard = 1u;
 		instancingData_[instanceCount_].age01 = (std::clamp)(particle.NormalizedAge(), 0.0f, 1.0f);
 		instancingData_[instanceCount_].seed = ParticleSeed01(particle.id);
 		instancingData_[instanceCount_].customData0 = particle.customData0;

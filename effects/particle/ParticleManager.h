@@ -71,6 +71,18 @@ public:
 	void Draw(const Camera* camera, FrameConstantAllocator* allocator);
 
 	/**
+	 * @brief 画面座標の Sprite パーティクルを描画。Draw はこれを描かない
+	 * @param allocator ビュー定数を確保するフレーム定数アロケータ
+	 */
+	void DrawScreen(FrameConstantAllocator* allocator);
+
+	/**
+	 * @brief 描画先の中で、2D の画面（1920x1080）を縦横比を保って置く範囲
+	 * @return x, y が左上、z, w が幅と高さ。描画先の大きさを 1 とした割合
+	 */
+	static Vector4 ComputeScreenRect(float width, float height);
+
+	/**
 	 * @brief Distortion を使うエミッターがあるか
 	 * @details あるときだけ、パスが描画前にシーンカラーを撮る（全画面コピーなので、使わなければ省く）
 	 */

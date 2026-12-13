@@ -5,6 +5,7 @@
 #include "effects/particle/editor/ParticlePreview.h"
 #include "base/PathManager.h"
 #include "base/Camera.h"
+#include "graphics/2d/Sprite.h"
 #include "base/Logger.h"
 #include "editor/SceneGizmo.h"
 #include "editor/SelectionContext.h"
@@ -329,6 +330,27 @@ void ParticleEditor::Update(CameraManager* camera)
 		previewTargetTime_ = 0.0f;
 	}
 
+	// 2D のエフェクトは、プレビューの左ドラッグで位置を動かす
+	if (preview_)
+	{
+		bool screenSpace = false;
+		for (size_t i = 0; currentEffect_ && i < currentEffect_->GetEmitterCount(); ++i)
+		{
+			screenSpace = screenSpace || currentEffect_->GetEmitter(i)->IsScreenSpace();
+		}
+		preview_->SetScreenMode(screenSpace);
+		const Vector3 drag = preview_->ConsumeScreenDrag();
+		if (screenSpace && (drag.x != 0.0f || drag.y != 0.0f))
+		{
+			Vector3 position = enablePreviewTarget_ ? previewRestPosition_ : currentEffect_->GetPosition();
+			position.x += drag.x;
+			position.y += drag.y;
+			if (enablePreviewTarget_) previewRestPosition_ = position;
+			else currentEffect_->SetPosition(position);
+			MarkDirty();
+		}
+	}
+
 	// エミッタの向きなどの線。プレビューがあればそちらにだけ描く
 	DrawDebug();
 }
@@ -650,6 +672,12 @@ bool ParticleEditor::LoadEffect(const std::string& path)
 		isDirty_ = false;
 		operationSucceeded_ = true;
 		operationStatus_ = "Loaded: " + path;
+		const RendererKinds kinds = CollectRendererKinds();
+		if (kinds.screen && kinds.world)
+		{
+			operationStatus_ += "（2D と 3D が混ざっている。分けて保存する）";
+			Logger::Log("2D と 3D のエミッターが混ざっています: " + path + "\n");
+		}
 		return true;
 	}
 	operationSucceeded_ = false;
@@ -1506,6 +1534,11 @@ void ParticleEditor::DrawEffectPanel()
 
 	ImGui::Separator();
 	ImGui::Text("Emitters: %d", static_cast<int>(currentEffect_->GetEmitterCount()));
+	const RendererKinds kinds = CollectRendererKinds();
+	if (kinds.screen && kinds.world)
+	{
+		ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.3f, 1.0f), "2D と 3D が混ざっている。位置が正しく扱えないので、分けて保存する");
+	}
 	ImGui::TextUnformatted("Path:");
 	ImGui::SameLine();
 	if (effectPath_.empty()) ImGui::TextDisabled("(not saved)");
@@ -2737,7 +2770,25 @@ void ParticleEditor::DrawRendererPanel()
 		{
 			const char* typeNames[] = { "Sprite", "Trail", "Mesh" };
 			int currentType = (std::clamp)(static_cast<int>(renderer->GetType()), 0, 2);
-			if (ImGui::Combo("Type", &currentType, typeNames, 3))
+			// 他のエミッターと 2D / 3D が食い違う種類は選べない。1つだけなら自由に切り替えられる
+			const RendererKinds others = CollectRendererKinds(emitter);
+			bool typeChanged = false;
+			if (ImGui::BeginCombo("Type", typeNames[currentType]))
+			{
+				for (int i = 0; i < IM_ARRAYSIZE(typeNames); ++i)
+				{
+					const bool isScreen = static_cast<RendererType>(i) == RendererType::Sprite;
+					const bool conflicts = isScreen ? (others.world && !others.screen) : (others.screen && !others.world);
+					if (ImGui::Selectable(typeNames[i], i == currentType, conflicts ? ImGuiSelectableFlags_Disabled : 0))
+					{
+						typeChanged = i != currentType;
+						currentType = i;
+					}
+					if (conflicts) ImGui::SetItemTooltip("2D（Sprite）と 3D は1つのエフェクトに混ぜられない");
+				}
+				ImGui::EndCombo();
+			}
+			if (typeChanged)
 			{
 				RendererType newType = static_cast<RendererType>(currentType);
 				if (newType != renderer->GetType())
@@ -2770,6 +2821,7 @@ void ParticleEditor::DrawRendererPanel()
 						emitter->SetRenderer(std::move(newRenderer));
 						renderer = emitter->GetRenderer();
 					}
+					AdjustPositionForRenderers();
 				}
 			}
 
@@ -3186,15 +3238,50 @@ void ParticleEditor::DrawRendererPanel()
 		{
 			ImGui::Text("No renderer assigned");
 
+			const RendererKinds others = CollectRendererKinds(emitter);
+			ImGui::BeginDisabled(others.world && !others.screen);
 			if (ImGui::Button("Create Sprite Renderer"))
 			{
 				auto newRenderer = std::make_unique<SpriteRenderer>();
 				newRenderer->Initialize("./Resources/uvChecker.png");
 				emitter->SetRenderer(std::move(newRenderer));
+				AdjustPositionForRenderers();
 			}
+			ImGui::EndDisabled();
 		}
 		
 	}
+}
+
+void ParticleEditor::AdjustPositionForRenderers()
+{
+	if (!currentEffect_ || currentEffect_->GetEmitterCount() == 0) return;
+
+	size_t screenCount = 0;
+	for (size_t i = 0; i < currentEffect_->GetEmitterCount(); ++i)
+	{
+		if (currentEffect_->GetEmitter(i)->IsScreenSpace()) ++screenCount;
+	}
+
+	// 位置はエフェクトで1つ。2D はピクセル、3D はワールドの単位なので、描き方が揃ったときだけ直す
+	const Vector3 center = { Sprite::kCoordinateWidth * 0.5f, Sprite::kCoordinateHeight * 0.5f, 0.0f };
+	const Vector3 position = currentEffect_->GetPosition();
+	const bool atOrigin = position.x == 0.0f && position.y == 0.0f && position.z == 0.0f;
+	const bool atCenter = position.x == center.x && position.y == center.y && position.z == center.z;
+	if (screenCount == currentEffect_->GetEmitterCount() && atOrigin) currentEffect_->SetPosition(center);
+	else if (screenCount == 0 && atCenter) currentEffect_->SetPosition({});
+}
+
+ParticleEditor::RendererKinds ParticleEditor::CollectRendererKinds(const ParticleEmitter* excluding) const
+{
+	RendererKinds kinds;
+	for (size_t i = 0; currentEffect_ && i < currentEffect_->GetEmitterCount(); ++i)
+	{
+		const ParticleEmitter* emitter = currentEffect_->GetEmitter(i);
+		if (emitter == excluding || !emitter->GetRenderer()) continue;
+		(emitter->IsScreenSpace() ? kinds.screen : kinds.world) = true;
+	}
+	return kinds;
 }
 
 void ParticleEditor::AddEmitterDialog()
@@ -3218,8 +3305,32 @@ void ParticleEditor::AddEmitterDialog()
 		ImGui::SetNextItemWidth(220.0f);
 		ImGui::Combo("Template", &addEmitterTemplate_, templates, IM_ARRAYSIZE(templates));
 		ImGui::TextDisabled("%s", templateDescriptions[(std::clamp)(addEmitterTemplate_, 0, IM_ARRAYSIZE(templates) - 1)]);
+		// Trail はリボンで描くので選ばせない
+		const bool isTrail = addEmitterTemplate_ == 4;
+		// 2D と 3D は混ぜないので、今あるエミッターの種類に合わせる。混ざったファイルは直せるように縛らない
+		const RendererKinds kinds = CollectRendererKinds();
+		const bool onlyScreen = kinds.screen && !kinds.world;
+		const bool onlyWorld = kinds.world && !kinds.screen;
+		if (onlyScreen) addEmitterRenderer_ = 0;
+		if (onlyWorld) addEmitterRenderer_ = 1;
+		if (!isTrail)
+		{
+			const char* rendererNames[] = { "2D (Sprite)", "3D (Mesh の板)" };
+			ImGui::SetNextItemWidth(220.0f);
+			ImGui::BeginDisabled(onlyScreen || onlyWorld);
+			ImGui::Combo("Renderer", &addEmitterRenderer_, rendererNames, IM_ARRAYSIZE(rendererNames));
+			ImGui::EndDisabled();
+			if (onlyScreen || onlyWorld) ImGui::TextDisabled("2D と 3D は1つのエフェクトに混ぜられない");
+		}
+		const bool canCreate = !(isTrail && onlyScreen);
+		if (!canCreate) ImGui::TextDisabled("Trail は 3D なので、2D のエフェクトには足せない");
+		// 2D はピクセルで Y が下向き、3D はワールドの単位で Y が上向き。テンプレートの値を分ける
+		const bool is2D = !isTrail && addEmitterRenderer_ == 0;
 
-		if (ImGui::Button("Create") || submitted)
+		ImGui::BeginDisabled(!canCreate);
+		const bool clicked = ImGui::Button("Create");
+		ImGui::EndDisabled();
+		if (canCreate && (clicked || submitted))
 		{
 			std::string name = emitterNameBuffer_;
 			if (name.empty()) name = "Emitter" + std::to_string(currentEffect_->GetEmitterCount() + 1);
@@ -3233,18 +3344,23 @@ void ParticleEditor::AddEmitterDialog()
 			{
 				auto rate = std::make_unique<SpawnRateModule>(); rate->SetRate(20.0f); emitter->AddModule(std::move(rate));
 				auto lifetime = std::make_unique<InitialLifetimeModule>(); lifetime->SetLifetimeRange(1.0f, 1.5f); emitter->AddModule(std::move(lifetime));
-				auto velocity = std::make_unique<InitialVelocityModule>(); velocity->SetVelocityRange({ -0.5f, 1.5f, -0.5f }, { 0.5f, 3.0f, 0.5f }); emitter->AddModule(std::move(velocity));
+				auto velocity = std::make_unique<InitialVelocityModule>(); velocity->SetVelocityRange(is2D ? Vector3{ -60.0f, -250.0f, 0.0f } : Vector3{ -0.5f, 1.5f, -0.5f }, is2D ? Vector3{ 60.0f, -120.0f, 0.0f } : Vector3{ 0.5f, 3.0f, 0.5f }); emitter->AddModule(std::move(velocity));
 				auto color = std::make_unique<ColorFadeModule>(); color->SetUseInitialColor(false); color->SetColors({ 1, 1, 1, 1 }, { 1, 1, 1, 0 }); emitter->AddModule(std::move(color));
-				auto scale = std::make_unique<ScaleOverLifetimeModule>(); scale->SetScales({ 0.5f, 0.5f, 0.5f }, { 0.1f, 0.1f, 0.1f }); emitter->AddModule(std::move(scale));
+				auto scale = std::make_unique<ScaleOverLifetimeModule>(); scale->SetScales(is2D ? Vector3{ 60.0f, 60.0f, 60.0f } : Vector3{ 0.5f, 0.5f, 0.5f }, is2D ? Vector3{ 10.0f, 10.0f, 10.0f } : Vector3{ 0.1f, 0.1f, 0.1f }); emitter->AddModule(std::move(scale));
 				break;
 			}
 			case 2: // Burst
 			{
 				auto burst = std::make_unique<SpawnBurstModule>(); burst->SetCount(60); burst->SetLoops(1); emitter->AddModule(std::move(burst));
-				auto shape = std::make_unique<SpawnShapeModule>(); shape->SetShapeType(SpawnShapeType::Sphere); shape->SetOuterRadius(0.2f); emitter->AddModule(std::move(shape));
+				auto shape = std::make_unique<SpawnShapeModule>(); shape->SetShapeType(SpawnShapeType::Sphere); shape->SetOuterRadius(is2D ? 20.0f : 0.2f); emitter->AddModule(std::move(shape));
+				if (is2D)
+				{
+					auto size = std::make_unique<InitialScaleModule>(); size->SetScaleRange({ 20.0f, 20.0f, 20.0f }, { 40.0f, 40.0f, 40.0f }); emitter->AddModule(std::move(size));
+				}
 				auto lifetime = std::make_unique<InitialLifetimeModule>(); lifetime->SetLifetimeRange(0.6f, 1.2f); emitter->AddModule(std::move(lifetime));
-				auto radial = std::make_unique<RadialVelocityModule>(); radial->SetSpeedRange(3.0f, 6.0f); emitter->AddModule(std::move(radial));
-				auto gravity = std::make_unique<GravityModule>(); gravity->SetGravityRange({ 0, -9.8f, 0 }, { 0, -9.8f, 0 }); emitter->AddModule(std::move(gravity));
+				auto radial = std::make_unique<RadialVelocityModule>(); radial->SetSpeedRange(is2D ? 250.0f : 3.0f, is2D ? 500.0f : 6.0f); emitter->AddModule(std::move(radial));
+				auto gravity = std::make_unique<GravityModule>(); const Vector3 fall = { 0.0f, is2D ? 600.0f : -9.8f, 0.0f };
+				gravity->SetGravityRange(fall, fall); emitter->AddModule(std::move(gravity));
 				auto drag = std::make_unique<DragModule>(); drag->SetDragRange(1.0f, 1.5f); emitter->AddModule(std::move(drag));
 				auto alpha = std::make_unique<AlphaFadeModule>(); alpha->SetStartAlpha(1.0f); alpha->SetEndAlpha(0.0f); emitter->AddModule(std::move(alpha));
 				emitter->SetLoopBehavior(LoopBehavior::Once);
@@ -3253,12 +3369,12 @@ void ParticleEditor::AddEmitterDialog()
 			case 3: // Smoke
 			{
 				auto rate = std::make_unique<SpawnRateModule>(); rate->SetRate(8.0f); emitter->AddModule(std::move(rate));
-				auto shape = std::make_unique<SpawnShapeModule>(); shape->SetShapeType(SpawnShapeType::Circle); shape->SetOuterRadius(0.3f); emitter->AddModule(std::move(shape));
+				auto shape = std::make_unique<SpawnShapeModule>(); shape->SetShapeType(SpawnShapeType::Circle); shape->SetOuterRadius(is2D ? 30.0f : 0.3f); emitter->AddModule(std::move(shape));
 				auto lifetime = std::make_unique<InitialLifetimeModule>(); lifetime->SetLifetimeRange(2.0f, 3.0f); emitter->AddModule(std::move(lifetime));
-				auto velocity = std::make_unique<InitialVelocityModule>(); velocity->SetVelocityRange({ -0.1f, 0.6f, -0.1f }, { 0.1f, 1.0f, 0.1f }); emitter->AddModule(std::move(velocity));
-				auto noise = std::make_unique<NoiseModule>(); noise->SetStrength(0.3f); emitter->AddModule(std::move(noise));
+				auto velocity = std::make_unique<InitialVelocityModule>(); velocity->SetVelocityRange(is2D ? Vector3{ -10.0f, -100.0f, 0.0f } : Vector3{ -0.1f, 0.6f, -0.1f }, is2D ? Vector3{ 10.0f, -60.0f, 0.0f } : Vector3{ 0.1f, 1.0f, 0.1f }); emitter->AddModule(std::move(velocity));
+				auto noise = std::make_unique<NoiseModule>(); noise->SetStrength(is2D ? 30.0f : 0.3f); emitter->AddModule(std::move(noise));
 				auto color = std::make_unique<ColorFadeModule>(); color->SetUseInitialColor(false); color->SetColors({ 0.6f, 0.6f, 0.6f, 0.6f }, { 0.4f, 0.4f, 0.4f, 0.0f }); emitter->AddModule(std::move(color));
-				auto scale = std::make_unique<ScaleOverLifetimeModule>(); scale->SetScales({ 0.4f, 0.4f, 0.4f }, { 1.5f, 1.5f, 1.5f }); emitter->AddModule(std::move(scale));
+				auto scale = std::make_unique<ScaleOverLifetimeModule>(); scale->SetScales(is2D ? Vector3{ 40.0f, 40.0f, 40.0f } : Vector3{ 0.4f, 0.4f, 0.4f }, is2D ? Vector3{ 150.0f, 150.0f, 150.0f } : Vector3{ 1.5f, 1.5f, 1.5f }); emitter->AddModule(std::move(scale));
 				break;
 			}
 			case 4: // Trail
@@ -3279,14 +3395,23 @@ void ParticleEditor::AddEmitterDialog()
 				renderer->Initialize("./Resources/uvChecker.png");
 				emitter->SetRenderer(std::move(renderer));
 			}
-			else
+			else if (is2D)
 			{
 				auto renderer = std::make_unique<SpriteRenderer>();
 				renderer->Initialize("./Resources/uvChecker.png");
 				emitter->SetRenderer(std::move(renderer));
 			}
+			else
+			{
+				auto renderer = std::make_unique<MeshRenderer>();
+				renderer->Initialize("./Resources/uvChecker.png");
+				renderer->SetPrimitive(PrimitiveType::Plane);
+				renderer->SetBillboard(true);
+				emitter->SetRenderer(std::move(renderer));
+			}
 
 			currentEffect_->AddEmitter(std::move(emitter));
+			AdjustPositionForRenderers();
 			if (!currentEffect_->IsPlaying()) currentEffect_->Play();
 			SelectEmitter(currentEffect_->GetEmitterCount() - 1);
 			MarkDirty();
@@ -3605,7 +3730,7 @@ void ParticleEditor::RegisterSceneTools()
 	target.getPose = [this](const SelectionItem& item, Matrix4x4& world, uint32_t& operations)
 	{
 		const SceneEffect* entry = FindSceneEffect(item.name);
-		if (!entry) return false;
+		if (!entry || entry->screenSpace) return false;
 		world = MakeTranslateMatrix(entry->position);
 		operations = kGizmoTranslate;
 		return true;
@@ -3646,8 +3771,19 @@ void ParticleEditor::DrawSceneHierarchy()
 			entry.name = kSceneEffectNamePrefix + std::to_string(sceneEffectSerial_++);
 			entry.label = file.label;
 			entry.path = file.path.string();
+			if (const auto loaded = ParticleEffect::LoadFromFile(entry.path))
+			{
+				for (size_t i = 0; i < loaded->GetEmitterCount(); ++i)
+				{
+					entry.screenSpace = entry.screenSpace || loaded->GetEmitter(i)->IsScreenSpace();
+				}
+			}
 			// 見失わないように、今のカメラの前に置く
-			if (Camera* camera = cameraManager_ ? cameraManager_->GetActiveCamera() : nullptr)
+			if (entry.screenSpace)
+			{
+				entry.position = { Sprite::kCoordinateWidth * 0.5f, Sprite::kCoordinateHeight * 0.5f, 0.0f };
+			}
+			else if (Camera* camera = cameraManager_ ? cameraManager_->GetActiveCamera() : nullptr)
 			{
 				const Matrix4x4& world = camera->GetWorldMatrix();
 				const Vector3 eye = camera->GetTranslate();
@@ -3697,7 +3833,7 @@ void ParticleEditor::DrawSceneInspector(const std::string& name)
 	ImGui::TextWrapped("%s", entry->path.c_str());
 	ParticleManager* scene = ParticleManager::GetInstance();
 	ParticleEffect* effect = scene->GetEffect(entry->name);
-	if (ImGui::DragFloat3("位置", &entry->position.x, 0.1f) && effect) effect->SetPosition(entry->position);
+	if (ImGui::DragFloat3("位置", &entry->position.x, entry->screenSpace ? 1.0f : 0.1f) && effect) effect->SetPosition(entry->position);
 	ImGui::Checkbox("ループ", &entry->loop);
 	if (ImGui::Button("最初から再生") && effect) effect->Play();
 	ImGui::SameLine();
@@ -3750,7 +3886,7 @@ void ParticleEditor::UpdateSceneEffects()
 
 #ifdef USE_IMGUI
 		const SelectionItem& primary = SelectionContext::GetInstance()->GetPrimary();
-		if (primary.kind == SelectionKind::ParticleEffect && primary.name == entry.name)
+		if (!entry.screenSpace && primary.kind == SelectionKind::ParticleEffect && primary.name == entry.name)
 		{
 			if (LineManager* lines = LineManager::GetInstance()) lines->DrawAxis(entry.position, kAxisSize);
 		}

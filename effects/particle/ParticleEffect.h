@@ -63,7 +63,7 @@ public:
 	 * @brief 描画
 	 * @param viewConstants 描画中のビューのビュー定数。持ち主の ParticleManager::Draw が用意する
 	 */
-	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants);
+	void Draw(DirectXCommon* dxCommon, SrvManager* srvManager, D3D12_GPU_VIRTUAL_ADDRESS viewConstants, bool screenSpace);
 
 	//===== エミッター管理 =====//
 	

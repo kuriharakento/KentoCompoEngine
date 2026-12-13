@@ -3,7 +3,8 @@
  * @file SpriteRenderer.h
  * @brief スプライトパーティクルレンダラー
  * 
- * ビルボードスプライトとしてパーティクルを描画。
+ * 2D スプライトと同じ画面座標（1920x1080、左上が原点、Y は下向き、単位はピクセル）で描画。
+ * 3D の板は MeshRenderer の Plane + ビルボードを使う。
  * インスタンシング描画に対応。
  */
 #include "IRenderer.h"
@@ -75,7 +76,7 @@ public:
 	 * @brief ビルボード有効化状態を取得
 	 * @return ビルボードが有効な場合true
 	 */
-	bool GetBillboard() const override { return isBillboard_; }
+	bool GetBillboard() const override { return true; }
 
 	/** @brief ティントカラーを設定 */
 	void SetTintColor(const Vector4& color) override { tintColor_ = color; }

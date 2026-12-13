@@ -137,6 +137,7 @@ private:
 		std::string path;  // 読み込んだ JSON
 		Vector3 position{};
 		bool loop = true;
+		bool screenSpace = false; // 2D（Sprite）を含む。位置は画面のピクセルで、ギズモは出さない
 	};
 
 	/** @brief Hierarchy の欄・Inspector・ギズモを登録する */
@@ -195,6 +196,19 @@ private:
 	 * @param module モジュールポインタ
 	 */
 	void DrawModuleProperties(class IModule* module);
+
+	/** @brief エフェクトに入っているエミッターの種類。2D（Sprite）と 3D（それ以外）は混ぜない */
+	struct RendererKinds
+	{
+		bool screen = false;
+		bool world = false;
+	};
+
+	/** @param excluding 数えないエミッター（切り替え中の自分）。無ければ nullptr */
+	RendererKinds CollectRendererKinds(const ParticleEmitter* excluding = nullptr) const;
+
+	/** @brief 2D だけのエフェクトは画面の中央へ、2D が無くなって中央にあるものは原点へ戻す */
+	void AdjustPositionForRenderers();
 
 	/**
 	 * @brief エミッター追加ダイアログを表示
@@ -272,6 +286,7 @@ private:
 	int renameEmitterIndex_ = -1;            // リネーム中のエミッター
 	bool openRenamePopup_ = false;
 	int addEmitterTemplate_ = 0;             // エミッター追加時のテンプレート
+	int addEmitterRenderer_ = 0;             // テンプレートの描き方。0=2D(Sprite), 1=3D(Mesh の板)
 	char renameBuffer_[256] = {};
 	char saveAsBuffer_[256] = {};
 	char loadFilterBuffer_[128] = {};
