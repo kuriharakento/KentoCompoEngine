@@ -512,8 +512,16 @@ void SequencerEditor::Initialize(CameraManager* cameraManager, LightManager* lig
 	});
 
 	DebugUIManager* debugUI = DebugUIManager::GetInstance();
-	// 独立エディタ。初めは閉じていて、「ウィンドウ」メニューから開く。Ctrl+S は中身（HandleShortcuts）が受ける
-	window_ = std::make_unique<SinglePanelEditor>("SequencerWindow", "シーケンサ", "タイムライン", [this]() { DrawTimelineWindow(); });
+	// 独立エディタ。初めは閉じていて、「ウィンドウ」メニューから開く
+	window_ = std::make_unique<SinglePanelEditor>("SequencerWindow", "シーケンサ", "タイムライン",
+		[this]()
+		{
+			DrawTimelineWindow();
+			// 履歴が保存した時点から変わっていれば、窓に未保存の印を付ける
+			if (CommandHistory::GetInstance()->IsDirty()) { window_->MarkDirty(); }
+			else { window_->ClearDirty(); }
+		},
+		[this]() { return SaveSequenceFile(filePath_, true); });
 	debugUI->RegisterEditor(this, *window_);
 	debugUI->RegisterInspector(this, SelectionKind::SequenceTrack, [this](const SelectionItem&) { DrawInspectorWindow(); });
 	debugUI->RegisterInspector(this, SelectionKind::SequenceKey, [this](const SelectionItem&) { DrawInspectorWindow(); });
@@ -4964,7 +4972,8 @@ void SequencerEditor::HandleShortcuts()
 		history->Redo();
 		player_.EvaluateCurrentTime();
 	}
-	else if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false))
+	// 窓を触っている間の Ctrl+S は土台が受けるので、二重に保存しない
+	else if (io.KeyCtrl && !(window_ && window_->IsFocused()) && ImGui::IsKeyPressed(ImGuiKey_S, false))
 	{
 		SaveSequenceFile(filePath_, true);
 	}

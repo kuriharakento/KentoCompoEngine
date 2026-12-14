@@ -34,6 +34,8 @@ public:
 	void ClearDirty() { dirty_ = false; }
 	/** @brief 未保存の変更があるか返す。 */
 	bool IsDirty() const { return dirty_; }
+	/** @brief 枠かパネルを触っているか返す。Ctrl+S はこの間、土台が受ける。 */
+	bool IsFocused() const { return focused_; }
 
 	/**
 	 * @brief 中身を捨てる操作（新規・読み込み）を実行する。未保存なら先に確認する。
@@ -92,18 +94,21 @@ private:
 
 /**
  * @brief パネルが1枚だけの独立エディタ。
- * @details 保存の操作を中身が自分で持っているエディタ用。土台の Ctrl+S では何もしない
+ * @details 保存の操作を中身が自分で持っているエディタ用。save を渡すと、土台の Ctrl+S と閉じるときの確認がそれを呼ぶ
  */
 class SinglePanelEditor : public EditorWindow
 {
 public:
-	SinglePanelEditor(std::string id, const std::string& title, const std::string& panelName, std::function<void()> draw)
-		: EditorWindow(std::move(id), title)
+	SinglePanelEditor(std::string id, const std::string& title, const std::string& panelName, std::function<void()> draw,
+		std::function<bool()> save = {})
+		: EditorWindow(std::move(id), title), save_(std::move(save))
 	{
 		AddPanel(panelName, PanelSlot::Center, std::move(draw));
 	}
 
 private:
-	bool Save() override { return true; }
+	bool Save() override { return save_ ? save_() : true; }
+
+	std::function<bool()> save_;	//!< 保存できたら true。無ければ何もしない
 };
 } // namespace KCE
