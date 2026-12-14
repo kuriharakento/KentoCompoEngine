@@ -307,9 +307,7 @@ protected: // メンバ変数
 	// Skybox
 	std::unique_ptr<Skybox> skybox_;
 	// ブルーム用ブライトパスレンダーターゲット
-	std::unique_ptr<RenderTexture> brightPassRT_;
 	// ブラー用のレンダーターゲット（ピンポンバッファ）
-	std::unique_ptr<RenderTexture> blurRT_[2];
 	// シャドウマップマネージャー
 	std::unique_ptr<ShadowMapManager> shadowMapManager_;
 	// シャドウマップ描画パイプライン

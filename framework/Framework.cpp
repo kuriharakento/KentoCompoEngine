@@ -59,12 +59,7 @@ namespace KCE
 {
 
 // ブラーレンダーターゲットの数（ピンポンバッファ用）
-constexpr int kBlurRenderTargetCount = 2;
 // レンダーテクスチャのクリアカラー
-constexpr float kClearColorR = 0.1f;
-constexpr float kClearColorG = 0.1f;
-constexpr float kClearColorB = 0.1f;
-constexpr float kClearColorA = 1.0f;
 // デフォルトのカメラ位置
 constexpr float kDefaultCameraY = 1.0f;
 constexpr float kDefaultCameraZ = -10.0f;
@@ -225,34 +220,6 @@ void Framework::Initialize()
 
 	/*----- レンダーテクスチャ・ポストプロセスの初期化 -----*/
 
-	Vector4 clearColor = { kClearColorR, kClearColorG, kClearColorB, kClearColorA };
-
-	// ブライトパス用レンダーターゲットの初期化
-	brightPassRT_ = std::make_unique<RenderTexture>();
-	// DXGI_FORMAT_R16G16B16A16_FLOAT: HDR処理用の浮動小数点フォーマット
-	brightPassRT_->Initialize(
-		dxCommon_.get(),
-		srvManager_.get(),
-		winApp_->GetClientWidth(),
-		winApp_->GetClientHeight(),
-		kBloomBufferFormat,
-		clearColor
-	);
-
-	// ブラー用レンダーターゲットの初期化（ピンポンバッファとして使用）
-	for (int i = 0; i < kBlurRenderTargetCount; i++)
-	{
-		blurRT_[i] = std::make_unique<RenderTexture>();
-		blurRT_[i]->Initialize(
-			dxCommon_.get(),
-			srvManager_.get(),
-			winApp_->GetClientWidth(),
-			winApp_->GetClientHeight(),
-			kBloomBufferFormat,
-			clearColor
-		);
-	}
-
 	// ポストプロセスマネージャーの初期化
 	postProcessManager_ = std::make_unique<PostProcessManager>();
 	postProcessManager_->Initialize(
@@ -262,11 +229,6 @@ void Framework::Initialize()
 		L"Resources/shaders/PostEffect.PS.hlsl",
 		winApp_->GetClientWidth(),
 		winApp_->GetClientHeight()
-	);
-	postProcessManager_->SetBloomRenderTargets(
-		brightPassRT_.get(),
-		blurRT_[0].get(),
-		blurRT_[1].get()
 	);
 	postProcessManager_->RegisterSettings();
 #ifdef USE_IMGUI
@@ -486,13 +448,6 @@ void Framework::Initialize()
 		// 本編のビューをリサイズする（G-Bufferとシーンカラーがまとめて作り直される）
 		mainView_->Resize(width, height);
 
-		// 各種レンダーターゲットをリサイズする
-		brightPassRT_->Resize(width, height);
-		for (int i = 0; i < kBlurRenderTargetCount; i++)
-		{
-			blurRT_[i]->Resize(width, height);
-		}
-
 		// ポストプロセスマネージャーをリサイズする
 		postProcessManager_->Resize(width, height);
 
@@ -585,14 +540,6 @@ void Framework::Finalize()
 	}
 #endif
 	postProcessManager_.reset();
-	brightPassRT_.reset();
-
-	// ブラー用レンダーターゲットの解放
-	for (int i = 0; i < kBlurRenderTargetCount; i++)
-	{
-		blurRT_[i].reset();
-	}
-
 	// シャドウマップ関連の解放
 	shadowMapPipeline_.reset();
 	shadowMapManager_.reset();

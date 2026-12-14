@@ -1,7 +1,9 @@
 #pragma once
+#include <array>
 #include <memory>
 #include <wrl.h>
 #include <d3d12.h>
+#include <dxcapi.h>
 #include <string>
 
 // effects
@@ -102,14 +104,6 @@ public:
     void RenderFinalComposite(RenderTexture* sceneTexture, RenderTexture* bloomTexture, RenderTexture* outputRT = nullptr);
 
     /**
-     * @brief ブルーム用レンダーターゲットの設定
-     * @param brightPassRT ブライトパス用レンダーターゲット
-     * @param blurRT0 ブラー用レンダーターゲット0
-     * @param blurRT1 ブラー用レンダーターゲット1
-     */
-    void SetBloomRenderTargets(RenderTexture* brightPassRT, RenderTexture* blurRT0, RenderTexture* blurRT1);
-
-    /**
      * @brief ポストプロセスをリサイズする。
      * @param width 新しい幅
      * @param height 新しい高さ
@@ -174,27 +168,29 @@ public:
 	std::unique_ptr<RadialBlurEffect> radialBlurEffect_;
 	std::unique_ptr<ColorGradingEffect> colorGradingEffect_;
 
-    /**
-     * @brief ブライトパスパラメータ
-     */
-	struct BrightPassParams
-    {
-        float threshold = 0.8f;   // 明るさの閾値
-        float intensity = 1.5f;   // 強度
-        float knee = 0.5f;        // ソフトな閾値の範囲
-        float padding = 0.0f;     // パディング
-    } brightPassParams_;
+    /** @brief ブルームの縮小で、最初の段にだけ掛ける処理。BloomDownsample.PS.hlsl の prefilter と揃える */
+    static constexpr int kBloomPrefilterNone = 0;
+    static constexpr int kBloomPrefilterAverage = 1;
+    static constexpr int kBloomPrefilterThreshold = 2;
+    /** @brief ブルームのミップ段数。1段目は画面の半分 */
+    static constexpr size_t kBloomMipCount = 6;
 
-    /**
-     * @brief ブラーパラメータ
-     */
-    struct BlurParams
+    /** @brief ブルームの各パスへ渡すルート定数 */
+    struct BloomPassParams
     {
-        Vector2 texelSize;           // テクセルサイズ
-        Vector2 blurDirection;       // ブラー方向
-        float radius = 8.0f;         // ブラー半径
-        float padding[3] = {};       // パディング
-    } blurParams_;
+        Vector2 texelSize;   // 読む側の1テクセル
+        float threshold;
+        float knee;
+        float scatter;       // 拡大で小さい画像を混ぜる割合
+        int prefilter;
+    };
+
+    /** @brief ブルームの描画先（ミップ）を作る。すでにあれば大きさを作り直す */
+    void CreateBloomMips(uint32_t width, uint32_t height);
+    /** @brief source を読んで target へ1パス描く */
+    void RenderBloomPass(RenderTexture* source, RenderTexture* target, ID3D12PipelineState* pso, BloomPassParams params, bool clearTarget);
+    /** @brief ブルーム用のパイプラインを作る。blend なら描画先とアルファで混ぜる */
+    bool CreateBloomPipelineState(IDxcBlob* vs, IDxcBlob* ps, bool blend, Microsoft::WRL::ComPtr<ID3D12PipelineState>& outPSO);
 
 private:
     /**
@@ -231,12 +227,6 @@ private:
      */
     void RenderWithBloom(RenderTexture* inputTexture, RenderTexture* outputRT = nullptr, RenderTexture* selectiveBloomSource = nullptr);
 
-    /**
-     * @brief ブルーム用レンダーターゲットが設定されているかチェック
-     * @return 設定されている場合true
-     */
-    bool HasBloomRenderTargets() const;
-
 private:
     DirectXCommon* dxCommon_ = nullptr;  // DirectXCommonへのポインタ
     SrvManager* srvManager_ = nullptr;   // SRVマネージャーへのポインタ
@@ -258,17 +248,14 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> singlePassRootSignature_; // シングルパス用ルートシグネチャ
     Microsoft::WRL::ComPtr<ID3D12PipelineState> singlePassPSO_;      // シングルパス用パイプラインステート
     Microsoft::WRL::ComPtr<ID3D12Resource> constantBuffer_;          // 定数バッファ
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> brightPassPSO_;      // ブライトパス用パイプラインステート
 	Microsoft::WRL::ComPtr<ID3D12RootSignature> bloomRootSignature_; // ブルーム用ルートシグネチャ
-    Microsoft::WRL::ComPtr<ID3D12PipelineState> blurPSO_;            // ブラー用パイプラインステート
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> downsamplePSO_;      // ブルームの縮小
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> upsamplePSO_;        // ブルームの拡大
+    std::array<std::unique_ptr<RenderTexture>, kBloomMipCount> bloomMips_; // [0] が最も大きく、合成に使う
 
     std::wstring vsPath_;  // 最終合成の頂点シェーダーのパス（ホットリロード用）
     std::wstring psPath_;  // 最終合成のピクセルシェーダーのパス（ホットリロード用）
-    Microsoft::WRL::ComPtr<ID3D12Resource> brightPassConstantBuffer_; // ブライトパス用定数バッファ
-    Microsoft::WRL::ComPtr<ID3D12Resource> blurConstantBuffer_;      // ブラー用定数バッファ
 
-    RenderTexture* brightPassRT_ = nullptr;      // ブライトパス用レンダーターゲット
-    RenderTexture* blurRT_[2] = { nullptr, nullptr }; // ブラー用レンダーターゲット
     // 選択的ブルームを使うか。既定はOFF。ONにすると明るさで拾う通常のブルームは
     // 効かなくなり、発光を有効にしたものだけが光る
     bool selectiveBloomModeEnabled_ = false;

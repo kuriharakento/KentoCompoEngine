@@ -2,6 +2,7 @@
 #include "PostProcessManager.h"
 
 #include "DirectXTex/d3dx12.h"
+#include <algorithm>
 #include <cassert>
 // system
 #include "engine/base/DirectXCommon.h"
@@ -23,6 +24,8 @@ constexpr float kBlurRadiusDragSpeed = 0.1f;
 constexpr float kMinUnitValue = 0.0f;
 constexpr float kMaxUnitValue = 1.0f;
 constexpr float kMaxBlurRadius = 32.0f;
+// ミップの描画先の透明色。毎回全面を書くので値に意味は無い
+const Vector4 kBloomClearColor = { 0.0f, 0.0f, 0.0f, 1.0f };
 constexpr float kMaxRadialStrength = 0.5f;
 constexpr int kMinRadialSamples = 2;
 constexpr int kMaxRadialSamples = 32;
@@ -54,6 +57,7 @@ void PostProcessManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvMana
 	SetupPipeline(vsPath, psPath);
 	// Bloom用のパイプライン作成
 	CreateBloomPipelines();
+	CreateBloomMips(width, height);
 	// 定数バッファの作成
 	CreateConstantBuffer();
 
@@ -153,21 +157,20 @@ void PostProcessManager::CreateBloomPipelines()
 {
 	/*--------------[ ルートシグネチャの作成 ]-----------------*/
 
-	// シーンテクスチャ用ディスクリプタレンジ（t0）
-	CD3DX12_DESCRIPTOR_RANGE sceneTextureRange{};
-	sceneTextureRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0);
+	// 読むテクスチャ（t0）
+	CD3DX12_DESCRIPTOR_RANGE sourceTextureRange{};
+	sourceTextureRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0);
 
 	// サンプラー用ディスクリプタレンジ
 	CD3DX12_DESCRIPTOR_RANGE samplerRange{};
 	samplerRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, 1, 0);
 
-	// ルートパラメータの設定
+	// パスごとに値が違うので、定数バッファではなくルート定数で渡す
 	CD3DX12_ROOT_PARAMETER rootParams[3]{};
-	rootParams[0].InitAsDescriptorTable(1, &sceneTextureRange, D3D12_SHADER_VISIBILITY_PIXEL);
+	rootParams[0].InitAsDescriptorTable(1, &sourceTextureRange, D3D12_SHADER_VISIBILITY_PIXEL);
 	rootParams[1].InitAsDescriptorTable(1, &samplerRange, D3D12_SHADER_VISIBILITY_PIXEL);
-	rootParams[2].InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_PIXEL);
+	rootParams[2].InitAsConstants(sizeof(BloomPassParams) / sizeof(uint32_t), 0, 0, D3D12_SHADER_VISIBILITY_PIXEL);
 
-	// ルートシグネチャの記述
 	CD3DX12_ROOT_SIGNATURE_DESC rootSigDesc{};
 	rootSigDesc.Init(_countof(rootParams), rootParams, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);
 
@@ -176,161 +179,92 @@ void PostProcessManager::CreateBloomPipelines()
 	D3D12SerializeRootSignature(&rootSigDesc, D3D_ROOT_SIGNATURE_VERSION_1, &sigBlob, &errBlob);
 	dxCommon_->GetDevice()->CreateRootSignature(0, sigBlob->GetBufferPointer(), sigBlob->GetBufferSize(), IID_PPV_ARGS(&bloomRootSignature_));
 
+	/*--------------[ 縮小と拡大のパイプライン作成 ]-----------------*/
 
-	/*--------------[ ブライトパスパイプラインの作成 ]-----------------*/
-	{
-		// シェーダーのコンパイル
-		auto vs = dxCommon_->CompileSharder(L"Resources/shaders/PostEffect.VS.hlsl", L"vs_6_0");
-		auto ps = dxCommon_->CompileSharder(L"Resources/shaders/BrightPass.PS.hlsl", L"ps_6_0");
+	auto vs = dxCommon_->CompileSharder(L"Resources/shaders/PostEffect.VS.hlsl", L"vs_6_0");
+	auto downPS = dxCommon_->CompileSharder(L"Resources/shaders/BloomDownsample.PS.hlsl", L"ps_6_0");
+	auto upPS = dxCommon_->CompileSharder(L"Resources/shaders/BloomUpsample.PS.hlsl", L"ps_6_0");
 
-		// パイプラインステートの記述
-		D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc{};
-		psoDesc.VS = { vs->GetBufferPointer(), vs->GetBufferSize() };
-		psoDesc.PS = { ps->GetBufferPointer(), ps->GetBufferSize() };
-		psoDesc.pRootSignature = bloomRootSignature_.Get();
-		psoDesc.RTVFormats[0] = kBloomBufferFormat;
-		psoDesc.NumRenderTargets = 1;
-		psoDesc.SampleDesc.Count = 1;
-		psoDesc.SampleMask = UINT_MAX;
-		psoDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-		psoDesc.InputLayout = { nullptr, 0 };
-		psoDesc.DepthStencilState.DepthEnable = FALSE;
-		psoDesc.DepthStencilState.StencilEnable = FALSE;
-		psoDesc.DSVFormat = DXGI_FORMAT_UNKNOWN;
-		psoDesc.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-		psoDesc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-
-		// パイプラインステートの生成
-		dxCommon_->GetDevice()->CreateGraphicsPipelineState(&psoDesc, IID_PPV_ARGS(&brightPassPSO_));
-	}
-
-	/*--------------[ ブラーパスパイプラインの作成 ]-----------------*/
-	{
-		// シェーダーのコンパイル
-		auto vs = dxCommon_->CompileSharder(L"Resources/shaders/PostEffect.VS.hlsl", L"vs_6_0");
-		auto ps = dxCommon_->CompileSharder(L"Resources/shaders/GaussianBlur.PS.hlsl", L"ps_6_0");
-
-		// パイプラインステートの記述
-		D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc{};
-		psoDesc.VS = { vs->GetBufferPointer(), vs->GetBufferSize() };
-		psoDesc.PS = { ps->GetBufferPointer(), ps->GetBufferSize() };
-		psoDesc.pRootSignature = bloomRootSignature_.Get();
-		psoDesc.RTVFormats[0] = kBloomBufferFormat;
-		psoDesc.NumRenderTargets = 1;
-		psoDesc.SampleDesc.Count = 1;
-		psoDesc.SampleMask = UINT_MAX;
-		psoDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-		psoDesc.InputLayout = { nullptr, 0 };
-		psoDesc.DepthStencilState.DepthEnable = FALSE;
-		psoDesc.DepthStencilState.StencilEnable = FALSE;
-		psoDesc.DSVFormat = DXGI_FORMAT_UNKNOWN;
-		psoDesc.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
-		psoDesc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
-
-		// パイプラインステートの生成
-		dxCommon_->GetDevice()->CreateGraphicsPipelineState(&psoDesc, IID_PPV_ARGS(&blurPSO_));
-	}
-
-	/*--------------[ 定数バッファの作成 ]-----------------*/
-
-	// バッファサイズを256バイトアラインメント
-	size_t brightPassBufferSize = (sizeof(BrightPassParams) + 255) & ~255;
-	size_t blurBufferSize = (sizeof(BlurParams) + 255) & ~255;
-
-	// ヒーププロパティの設定
-	D3D12_HEAP_PROPERTIES heapProps = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
-
-	// ブライトパス用定数バッファの作成
-	D3D12_RESOURCE_DESC brightPassBufferDesc = CD3DX12_RESOURCE_DESC::Buffer(brightPassBufferSize);
-	dxCommon_->GetDevice()->CreateCommittedResource(
-		&heapProps, D3D12_HEAP_FLAG_NONE, &brightPassBufferDesc,
-		D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-		IID_PPV_ARGS(&brightPassConstantBuffer_));
-
-	// ブラー用定数バッファの作成
-	D3D12_RESOURCE_DESC blurBufferDesc = CD3DX12_RESOURCE_DESC::Buffer(blurBufferSize);
-	dxCommon_->GetDevice()->CreateCommittedResource(
-		&heapProps, D3D12_HEAP_FLAG_NONE, &blurBufferDesc,
-		D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-		IID_PPV_ARGS(&blurConstantBuffer_));
+	CreateBloomPipelineState(vs.Get(), downPS.Get(), false, downsamplePSO_);
+	CreateBloomPipelineState(vs.Get(), upPS.Get(), true, upsamplePSO_);
 }
 
-void PostProcessManager::RenderBrightPass(RenderTexture* inputTexture, RenderTexture* outputRT)
+bool PostProcessManager::CreateBloomPipelineState(IDxcBlob* vs, IDxcBlob* ps, bool blend, Microsoft::WRL::ComPtr<ID3D12PipelineState>& outPSO)
+{
+	D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc{};
+	psoDesc.VS = { vs->GetBufferPointer(), vs->GetBufferSize() };
+	psoDesc.PS = { ps->GetBufferPointer(), ps->GetBufferSize() };
+	psoDesc.pRootSignature = bloomRootSignature_.Get();
+	psoDesc.RTVFormats[0] = kBloomBufferFormat;
+	psoDesc.NumRenderTargets = 1;
+	psoDesc.SampleDesc.Count = 1;
+	psoDesc.SampleMask = UINT_MAX;
+	psoDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+	psoDesc.InputLayout = { nullptr, 0 };
+	psoDesc.DepthStencilState.DepthEnable = FALSE;
+	psoDesc.DepthStencilState.StencilEnable = FALSE;
+	psoDesc.DSVFormat = DXGI_FORMAT_UNKNOWN;
+	psoDesc.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
+	psoDesc.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
+	if (blend)
+	{
+		// 描画先と lerp(描画先, 出力, アルファ) で混ぜる
+		auto& target = psoDesc.BlendState.RenderTarget[0];
+		target.BlendEnable = TRUE;
+		target.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+		target.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+		target.BlendOp = D3D12_BLEND_OP_ADD;
+		target.SrcBlendAlpha = D3D12_BLEND_ZERO;
+		target.DestBlendAlpha = D3D12_BLEND_ONE;
+		target.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+	}
+	return SUCCEEDED(dxCommon_->GetDevice()->CreateGraphicsPipelineState(&psoDesc, IID_PPV_ARGS(&outPSO)));
+}
+
+void PostProcessManager::CreateBloomMips(uint32_t width, uint32_t height)
+{
+	for (size_t level = 0; level < bloomMips_.size(); ++level)
+	{
+		// 1段目が画面の半分で、そこから半分ずつ小さくする
+		const uint32_t mipWidth = (std::max)(width >> (level + 1), 1u);
+		const uint32_t mipHeight = (std::max)(height >> (level + 1), 1u);
+		if (bloomMips_[level])
+		{
+			bloomMips_[level]->Resize(mipWidth, mipHeight);
+			continue;
+		}
+		bloomMips_[level] = std::make_unique<RenderTexture>();
+		bloomMips_[level]->Initialize(dxCommon_, srvManager_, mipWidth, mipHeight, kBloomBufferFormat, kBloomClearColor);
+	}
+}
+
+void PostProcessManager::RenderBloomPass(RenderTexture* source, RenderTexture* target, ID3D12PipelineState* pso, BloomPassParams params, bool clearTarget)
 {
 	auto cmdList = dxCommon_->GetCommandList();
 
-	// 出力レンダーターゲットを設定
-	outputRT->BeginRender();
+	// 読む側の1テクセルの大きさ
+	const D3D12_RESOURCE_DESC sourceDesc = source->GetResource()->GetDesc();
+	params.texelSize = { 1.0f / static_cast<float>(sourceDesc.Width), 1.0f / static_cast<float>(sourceDesc.Height) };
 
-	// パイプラインステートとルートシグネチャを設定
-	cmdList->SetPipelineState(brightPassPSO_.Get());
+	target->BeginRender(clearTarget);
+
+	cmdList->SetPipelineState(pso);
 	cmdList->SetGraphicsRootSignature(bloomRootSignature_.Get());
 	cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-	// ディスクリプタヒープを設定
 	ID3D12DescriptorHeap* heaps[] = {
 		srvManager_->GetSrvHeap(),
 		dxCommon_->GetSamplerHeap()
 	};
 	cmdList->SetDescriptorHeaps(_countof(heaps), heaps);
-	cmdList->SetGraphicsRootDescriptorTable(0, inputTexture->GetGPUHandle());
+	cmdList->SetGraphicsRootDescriptorTable(0, source->GetGPUHandle());
 	cmdList->SetGraphicsRootDescriptorTable(1, dxCommon_->GetSamplerDescriptorHandle());
-
-	// 定数バッファを更新してGPUに転送
-	void* mappedData = nullptr;
-	brightPassConstantBuffer_->Map(0, nullptr, &mappedData);
-	memcpy(mappedData, &brightPassParams_, sizeof(BrightPassParams));
-	brightPassConstantBuffer_->Unmap(0, nullptr);
-
-	// 定数バッファビューを設定
-	cmdList->SetGraphicsRootConstantBufferView(2, brightPassConstantBuffer_->GetGPUVirtualAddress());
+	cmdList->SetGraphicsRoot32BitConstants(2, sizeof(BloomPassParams) / sizeof(uint32_t), &params, 0);
 
 	// フルスクリーン三角形を描画
 	cmdList->DrawInstanced(3, 1, 0, 0);
 
-	// レンダーターゲットを終了
-	outputRT->EndRender();
-}
-
-void PostProcessManager::RenderBlurPass(RenderTexture* inputTexture, RenderTexture* outputRT, bool horizontal)
-{
-	auto cmdList = dxCommon_->GetCommandList();
-
-	// 出力レンダーターゲットを設定
-	outputRT->BeginRender();
-
-	// パイプラインステートとルートシグネチャを設定
-	cmdList->SetPipelineState(blurPSO_.Get());
-	cmdList->SetGraphicsRootSignature(bloomRootSignature_.Get());
-	cmdList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-	// ディスクリプタヒープを設定
-	ID3D12DescriptorHeap* heaps[] = {
-		srvManager_->GetSrvHeap(),
-		dxCommon_->GetSamplerHeap()
-	};
-	cmdList->SetDescriptorHeaps(_countof(heaps), heaps);
-	cmdList->SetGraphicsRootDescriptorTable(0, inputTexture->GetGPUHandle());
-	cmdList->SetGraphicsRootDescriptorTable(1, dxCommon_->GetSamplerDescriptorHandle());
-
-	// ブラー方向を設定（水平または垂直）
-	blurParams_.texelSize = { 1.0f / viewport_.Width, 1.0f / viewport_.Height };
-	blurParams_.blurDirection = horizontal ? Vector2{ 1.0f, 0.0f } : Vector2{ 0.0f, 1.0f };
-
-	// 定数バッファを更新してGPUに転送
-	void* mappedData = nullptr;
-	blurConstantBuffer_->Map(0, nullptr, &mappedData);
-	memcpy(mappedData, &blurParams_, sizeof(BlurParams));
-	blurConstantBuffer_->Unmap(0, nullptr);
-
-	// 定数バッファビューを設定
-	cmdList->SetGraphicsRootConstantBufferView(2, blurConstantBuffer_->GetGPUVirtualAddress());
-
-	// フルスクリーン三角形を描画
-	cmdList->DrawInstanced(3, 1, 0, 0);
-
-	// レンダーターゲットを終了
-	outputRT->EndRender();
+	target->EndRender();
 }
 
 void PostProcessManager::RenderFinalComposite(RenderTexture* sceneTexture, RenderTexture* bloomTexture, RenderTexture* outputRT)
@@ -395,14 +329,6 @@ void PostProcessManager::RenderFinalComposite(RenderTexture* sceneTexture, Rende
 	}
 }
 
-void PostProcessManager::SetBloomRenderTargets(RenderTexture* brightPassRT, RenderTexture* blurRT0, RenderTexture* blurRT1)
-{
-	// ブルーム用レンダーターゲットを設定
-	brightPassRT_ = brightPassRT;
-	blurRT_[0] = blurRT0;
-	blurRT_[1] = blurRT1;
-}
-
 void PostProcessManager::ApplyEffectsBypass()
 {
 	if (!effectsBypass_)
@@ -443,6 +369,8 @@ void PostProcessManager::Resize(uint32_t width, uint32_t height)
 	scissorRect_.right = static_cast<LONG>(width);
 	scissorRect_.bottom = static_cast<LONG>(height);
 
+	CreateBloomMips(width, height);
+
 	// ブルームの逆テクセルサイズを更新する
 	if (bloomEffect_)
 	{
@@ -453,8 +381,7 @@ void PostProcessManager::Resize(uint32_t width, uint32_t height)
 
 void PostProcessManager::Draw(RenderTexture* inputTexture, RenderTexture* outputRT, RenderTexture* selectiveBloomSource)
 {
-	// ブルームが有効かつ、必要なレンダーターゲットが存在する場合
-	if (!effectsBypass_ && bloomEffect_->IsEnabled() && HasBloomRenderTargets())
+	if (!effectsBypass_ && bloomEffect_->IsEnabled())
 	{
 		// マルチパス・ブルーム処理
 		RenderWithBloom(inputTexture, outputRT, selectiveBloomSource);
@@ -468,30 +395,31 @@ void PostProcessManager::Draw(RenderTexture* inputTexture, RenderTexture* output
 
 void PostProcessManager::RenderWithBloom(RenderTexture* inputTexture, RenderTexture* outputRT, RenderTexture* selectiveBloomSource)
 {
-	// ブルームのマルチパス処理
+	BloomPassParams params{};
+	params.threshold = bloomEffect_->GetThreshold();
+	params.knee = bloomEffect_->GetThresholdKnee();
+	params.scatter = std::clamp(bloomEffect_->GetRadius(), 0.0f, 1.0f);
 
-	// ぼかす元を決める。選択的ブルームなら明るさで拾わず、
-	// 発光用RTに書かれたものだけを使う
-	RenderTexture* blurSource = selectiveBloomSource;
-	if (!blurSource)
+	// 最初の縮小。選択的ブルームなら発光用RTを元にして、しきい値は掛けない
+	RenderTexture* source = selectiveBloomSource ? selectiveBloomSource : inputTexture;
+	params.prefilter = selectiveBloomSource ? kBloomPrefilterAverage : kBloomPrefilterThreshold;
+	RenderBloomPass(source, bloomMips_[0].get(), downsamplePSO_.Get(), params, true);
+
+	// 半分ずつ縮小していく
+	params.prefilter = kBloomPrefilterNone;
+	for (size_t level = 1; level < bloomMips_.size(); ++level)
 	{
-		RenderBrightPass(inputTexture, brightPassRT_);
-		blurSource = brightPassRT_;
+		RenderBloomPass(bloomMips_[level - 1].get(), bloomMips_[level].get(), downsamplePSO_.Get(), params, true);
 	}
 
-	// ぼかす(水平→垂直)
-	RenderBlurPass(blurSource, blurRT_[0], true);
-
-	RenderBlurPass(blurRT_[0], blurRT_[1], false);
+	// 小さい方から順に、拡大しながら1段大きい画像へ混ぜる
+	for (size_t level = bloomMips_.size() - 1; level > 0; --level)
+	{
+		RenderBloomPass(bloomMips_[level].get(), bloomMips_[level - 1].get(), upsamplePSO_.Get(), params, false);
+	}
 
 	// シーンにブルームを合成する
-	RenderFinalComposite(inputTexture, blurRT_[1], outputRT);
-}
-
-bool PostProcessManager::HasBloomRenderTargets() const
-{
-	// ブルーム用の全レンダーターゲットが設定されているかチェック
-	return brightPassRT_ != nullptr && blurRT_[0] != nullptr && blurRT_[1] != nullptr;
+	RenderFinalComposite(inputTexture, bloomMips_[0].get(), outputRT);
 }
 
 void PostProcessManager::RenderSinglePass(RenderTexture* inputTexture, RenderTexture* outputRT)
@@ -525,7 +453,8 @@ void PostProcessManager::RenderSinglePass(RenderTexture* inputTexture, RenderTex
 	};
 	cmdList->SetDescriptorHeaps(_countof(heaps), heaps);
 	cmdList->SetGraphicsRootDescriptorTable(0, inputTexture->GetGPUHandle());
-	cmdList->SetGraphicsRootDescriptorTable(1, blurRT_[1]->GetGPUHandle()); // ダミーのブルームテクスチャ
+	bloomMips_[0]->EndRender(); // 一度もブルームを描いていなくても、読める状態にしておく
+	cmdList->SetGraphicsRootDescriptorTable(1, bloomMips_[0]->GetGPUHandle()); // ダミーのブルームテクスチャ
 	cmdList->SetGraphicsRootDescriptorTable(2, dxCommon_->GetSamplerDescriptorHandle());
 
 	// ポストプロセスの各エフェクトを適用
@@ -607,11 +536,11 @@ bool PostProcessManager::ReloadShaders(std::string& outError)
 	auto postVS = dxCommon_->TryCompileShader(L"Resources/shaders/PostEffect.VS.hlsl", L"vs_6_0", &outError);
 	if (!postVS) { return false; }
 
-	auto brightPS = dxCommon_->TryCompileShader(L"Resources/shaders/BrightPass.PS.hlsl", L"ps_6_0", &outError);
-	if (!brightPS) { return false; }
+	auto downPS = dxCommon_->TryCompileShader(L"Resources/shaders/BloomDownsample.PS.hlsl", L"ps_6_0", &outError);
+	if (!downPS) { return false; }
 
-	auto blurPS = dxCommon_->TryCompileShader(L"Resources/shaders/GaussianBlur.PS.hlsl", L"ps_6_0", &outError);
-	if (!blurPS) { return false; }
+	auto upPS = dxCommon_->TryCompileShader(L"Resources/shaders/BloomUpsample.PS.hlsl", L"ps_6_0", &outError);
+	if (!upPS) { return false; }
 
 	// PSOの共通設定。ルートシグネチャは変わらないため作り直さない。
 	auto makePsoDesc = [](ID3D12RootSignature* rootSignature, IDxcBlob* vs, IDxcBlob* ps, DXGI_FORMAT rtvFormat)
@@ -635,8 +564,8 @@ bool PostProcessManager::ReloadShaders(std::string& outError)
 	};
 
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> newFinalPSO;
-	Microsoft::WRL::ComPtr<ID3D12PipelineState> newBrightPassPSO;
-	Microsoft::WRL::ComPtr<ID3D12PipelineState> newBlurPSO;
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> newDownsamplePSO;
+	Microsoft::WRL::ComPtr<ID3D12PipelineState> newUpsamplePSO;
 
 	auto finalDesc = makePsoDesc(rootSignature_.Get(), finalVS.Get(), finalPS.Get(), kDisplayColorFormat);
 	if (FAILED(dxCommon_->GetDevice()->CreateGraphicsPipelineState(&finalDesc, IID_PPV_ARGS(&newFinalPSO))))
@@ -645,24 +574,22 @@ bool PostProcessManager::ReloadShaders(std::string& outError)
 		return false;
 	}
 
-	auto brightDesc = makePsoDesc(bloomRootSignature_.Get(), postVS.Get(), brightPS.Get(), kBloomBufferFormat);
-	if (FAILED(dxCommon_->GetDevice()->CreateGraphicsPipelineState(&brightDesc, IID_PPV_ARGS(&newBrightPassPSO))))
+	if (!CreateBloomPipelineState(postVS.Get(), downPS.Get(), false, newDownsamplePSO))
 	{
-		outError = "ブライトパスパイプラインの生成に失敗しました";
+		outError = "ブルーム縮小パイプラインの生成に失敗しました";
 		return false;
 	}
 
-	auto blurDesc = makePsoDesc(bloomRootSignature_.Get(), postVS.Get(), blurPS.Get(), kBloomBufferFormat);
-	if (FAILED(dxCommon_->GetDevice()->CreateGraphicsPipelineState(&blurDesc, IID_PPV_ARGS(&newBlurPSO))))
+	if (!CreateBloomPipelineState(postVS.Get(), upPS.Get(), true, newUpsamplePSO))
 	{
-		outError = "ブラーパスパイプラインの生成に失敗しました";
+		outError = "ブルーム拡大パイプラインの生成に失敗しました";
 		return false;
 	}
 
 	// ここまで来たら全て成功しているので、まとめて差し替える
 	pipelineState_ = newFinalPSO;
-	brightPassPSO_ = newBrightPassPSO;
-	blurPSO_ = newBlurPSO;
+	downsamplePSO_ = newDownsamplePSO;
+	upsamplePSO_ = newUpsamplePSO;
 	return true;
 }
 
@@ -887,7 +814,7 @@ void PostProcessManager::DrawImGui()
 		}
 
 		float radius = bloomEffect_->GetRadius();
-		if (ImGui::DragFloat("半径", &radius, 0.1f, 0.0f, 64.0f, "%.1f"))
+		if (ImGui::DragFloat("広がり", &radius, 0.01f, 0.0f, 1.0f, "%.2f"))
 		{
 			bloomEffect_->SetRadius(radius);
 		}

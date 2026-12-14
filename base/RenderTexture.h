@@ -43,8 +43,9 @@ public:
 
     /**
      * @brief レンダリング開始
+     * @param clear false なら前の中身を残す（重ねて描くとき）
      */
-    void BeginRender();
+    void BeginRender(bool clear = true);
 
     /**
      * @brief 描画先として使える状態にしてクリアだけする

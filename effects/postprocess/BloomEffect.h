@@ -6,7 +6,7 @@ namespace KCE
 // Bloomエフェクトのデフォルトパラメータ
 constexpr float kDefaultBloomIntensity = 0.7f;    // デフォルトのBloom強度
 constexpr float kDefaultBloomThreshold = 0.78f;   // デフォルトのしきい値
-constexpr float kDefaultBloomRadius = 2.0f;       // デフォルトの半径
+constexpr float kDefaultBloomRadius = 0.7f;       // デフォルトの広がり（0～1）
 constexpr float kDefaultThresholdKnee = 0.5f;     // デフォルトのしきい値の緩やかさ
 constexpr float kDefaultBloomMix = 1.0f;          // デフォルトの合成比率
 
@@ -66,8 +66,8 @@ public:
     float GetThreshold() const { return params_.threshold; }
 
     /**
-     * @brief Bloomのぼかし半径を設定する
-     * @param radius ぼかし半径 (大きいほど広範囲にぼける)
+     * @brief Bloomの広がりを設定する
+     * @param radius 広がり (0～1、大きいほど裾が広がる)
      */
     void SetRadius(float radius);
 

@@ -81,7 +81,7 @@ void RenderTexture::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager, 
     currentState_ = D3D12_RESOURCE_STATE_RENDER_TARGET;
 }
 
-void RenderTexture::BeginRender() {
+void RenderTexture::BeginRender(bool clear) {
     if (currentState_ != D3D12_RESOURCE_STATE_RENDER_TARGET) {
         auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(
             texture_.Get(),
@@ -112,8 +112,11 @@ void RenderTexture::BeginRender() {
     dxCommon_->GetCommandList()->RSSetViewports(1, &viewport);
     dxCommon_->GetCommandList()->RSSetScissorRects(1, &scissorRect);
 
-    float clearColor[] = { clearColor_.x, clearColor_.y, clearColor_.z, clearColor_.w };
-    dxCommon_->GetCommandList()->ClearRenderTargetView(rtvHandle_, clearColor, 0, nullptr);
+    if (clear)
+    {
+        float clearColor[] = { clearColor_.x, clearColor_.y, clearColor_.z, clearColor_.w };
+        dxCommon_->GetCommandList()->ClearRenderTargetView(rtvHandle_, clearColor, 0, nullptr);
+    }
 }
 
 void RenderTexture::PrepareAsRenderTarget() {
