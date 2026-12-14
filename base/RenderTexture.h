@@ -92,6 +92,13 @@ public:
     D3D12_GPU_DESCRIPTOR_HANDLE GetGPUHandle() const;
 
     /**
+     * @brief アルファを 1 として読む GPU ディスクリプタハンドルを取得
+     * @details ImGui::Image は透明度で下の窓と混ぜて描くので、ゲームの絵を貼るときはこちらを使う。
+     *          使わないと、エディタの背景色で絵の明るさが変わる
+     */
+    D3D12_GPU_DESCRIPTOR_HANDLE GetOpaqueGPUHandle() const;
+
+    /**
      * @brief CPUディスクリプタハンドルを取得
      * @return CPUディスクリプタハンドル
      */
@@ -123,6 +130,10 @@ private:
     D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle_{};
     // SRVインデックス
     uint32_t srvIndex_ = 0;
+    // アルファを 1 として読む SRV の番号。貼る側が使う
+    uint32_t opaqueSrvIndex_ = 0;
+    // opaqueSrvIndex_ の SRV を、今のリソースに合わせて作る
+    void CreateOpaqueSrv();
     // テクスチャフォーマット
     DXGI_FORMAT format_ = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     // クリアカラー

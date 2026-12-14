@@ -295,7 +295,7 @@ void CameraPreviewEditor::DrawWindow(PreviewTarget& target)
 	const ImVec2 cursor = ImGui::GetCursorPos();
 	ImGui::SetCursorPos(ImVec2(cursor.x + (available.x - imageSize.x) * 0.5f, cursor.y + (available.y - imageSize.y) * 0.5f));
 	// ポストエフェクトを掛けているときは、掛けた後の絵（まだ描かれていない最初のフレームは、シーンカラー）
-	ImGui::Image(static_cast<ImTextureID>(target.view->GetDisplayTexture()->GetGPUHandle().ptr), imageSize);
+	ImGui::Image(static_cast<ImTextureID>(target.view->GetDisplayTexture()->GetOpaqueGPUHandle().ptr), imageSize);
 	// デバッグカメラを映している画像の上では、右ドラッグと WASD でそのカメラを動かせる
 	if (debugCamera_ && target.cameraName == DebugCamera::kCameraName && ImGui::IsItemHovered())
 	{

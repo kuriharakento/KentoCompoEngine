@@ -20,6 +20,10 @@ RenderTexture::~RenderTexture()
 	{
 		srvManager_->Free(srvIndex_);
 	}
+	if (srvManager_ && opaqueSrvIndex_ != 0)
+	{
+		srvManager_->Free(opaqueSrvIndex_);
+	}
 }
 
 void RenderTexture::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager, uint32_t width, uint32_t height, DXGI_FORMAT format, const Vector4& clearColor)
@@ -77,6 +81,7 @@ void RenderTexture::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager, 
         srvIndex_ = srvManager_->Allocate();
     }
     srvManager_->CreateSRVforTexture2D(srvIndex_, texture_.Get(), format, kMipLevels);
+    CreateOpaqueSrv();
 
     currentState_ = D3D12_RESOURCE_STATE_RENDER_TARGET;
 }
@@ -233,6 +238,31 @@ D3D12_GPU_DESCRIPTOR_HANDLE RenderTexture::GetGPUHandle() const {
     return srvManager_->GetGPUDescriptorHandle(srvIndex_);
 }
 
+D3D12_GPU_DESCRIPTOR_HANDLE RenderTexture::GetOpaqueGPUHandle() const
+{
+	return srvManager_->GetGPUDescriptorHandle(opaqueSrvIndex_);
+}
+
+void RenderTexture::CreateOpaqueSrv()
+{
+	if (opaqueSrvIndex_ == 0)
+	{
+		opaqueSrvIndex_ = srvManager_->Allocate();
+	}
+
+	D3D12_SHADER_RESOURCE_VIEW_DESC desc{};
+	desc.Format = format_;
+	desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+	desc.Texture2D.MipLevels = kMipLevels;
+	// RGB はそのまま、アルファだけ 1 にする
+	desc.Shader4ComponentMapping = D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(
+		D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_0,
+		D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_1,
+		D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_2,
+		D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1);
+	dxCommon_->GetDevice()->CreateShaderResourceView(texture_.Get(), &desc, srvManager_->GetCPUDescriptorHandle(opaqueSrvIndex_));
+}
+
 D3D12_CPU_DESCRIPTOR_HANDLE RenderTexture::GetCPUHandle() const
 {
 	return srvManager_->GetCPUDescriptorHandle(srvIndex_);
@@ -284,6 +314,7 @@ void RenderTexture::Resize(uint32_t width, uint32_t height)
 
 	// SRVの再生成
 	srvManager_->CreateSRVforTexture2D(srvIndex_, texture_.Get(), format_, kMipLevels);
+	CreateOpaqueSrv();
 
 	currentState_ = D3D12_RESOURCE_STATE_RENDER_TARGET;
 }

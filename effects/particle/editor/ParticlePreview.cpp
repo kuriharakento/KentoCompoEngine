@@ -193,7 +193,7 @@ void ParticlePreview::DrawImGui()
 	view_->SetEnabled(true);
 	visible_ = true;
 
-	ImGui::Image(static_cast<ImTextureID>(view_->GetDisplayTexture()->GetGPUHandle().ptr), imageSize);
+	ImGui::Image(static_cast<ImTextureID>(view_->GetDisplayTexture()->GetOpaqueGPUHandle().ptr), imageSize);
 	if (!screenMode_)
 	{
 		orbit_.HandleInput(ImGui::IsItemHovered());
