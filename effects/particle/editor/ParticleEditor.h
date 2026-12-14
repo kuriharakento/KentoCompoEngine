@@ -24,6 +24,7 @@ class PostProcessManager;
 class ParticleManager;
 class ParticlePreview;
 class CurveOption;
+class EditorWindow;
 struct AnimationCurve;
 class ISubViewProvider;
 
@@ -60,8 +61,6 @@ public:
 	 * @brief デバッグ表示描画（エミッター位置、パーティクル位置をライン描画）
 	 */
 	void DrawDebug();
-
-	void DrawImGui();
 
 	/**
 	 * @brief エディタの表示状態を設定
@@ -117,6 +116,9 @@ public:
 	bool SelectEmitter(size_t index);
 
 private:
+	/** 独立エディタの窓。パネルの中身はこのクラスの関数を呼ぶ */
+	class Window;
+
 	/** インスペクタに表示する対象 */
 	enum class InspectorTarget
 	{
@@ -125,6 +127,11 @@ private:
 		Module,
 		Renderer
 	};
+
+	/** @brief 削除や読み込みで無効になった選択を外す */
+	void ValidateSelection();
+	/** @brief 追加・名前を付けて保存・名前の変更の小窓 */
+	void DrawDialogs();
 
 	/**
 	 * @brief ツールバー（ファイル操作・再生制御・表示設定）を描画
@@ -237,16 +244,6 @@ private:
 	 */
 	void SaveAsDialog();
 
-	/**
-	 * @brief 未保存の変更を破棄するか確認するダイアログを表示
-	 */
-	void DiscardConfirmDialog();
-
-	/**
-	 * @brief 未保存の変更があれば確認してからactionを実行する
-	 */
-	void RunWithDiscardCheck(std::function<void()> action);
-
 	/** エミッターを複製して末尾に追加する */
 	void DuplicateEmitter(size_t index);
 
@@ -262,9 +259,10 @@ private:
 	/** 選択中のエミッターを取得 */
 	ParticleEmitter* GetSelectedEmitter() const;
 
-	void MarkDirty() { isDirty_ = true; }
+	void MarkDirty();
 
 private:
+	std::unique_ptr<Window> window_;
 	ParticleEffect* currentEffect_ = nullptr;
 
 	// 編集中のエフェクトを入れる箱。プレビューがあればその箱、無ければグローバルの方
@@ -287,13 +285,6 @@ private:
 	class IModule* selectedModule_ = nullptr;
 	InspectorTarget inspectorTarget_ = InspectorTarget::Effect;
 
-	// 未保存の変更管理
-	bool isDirty_ = false;
-	std::function<void()> pendingDiscardAction_;
-	bool openDiscardConfirm_ = false;
-
-	// レイアウト
-	float outlinerHeight_ = 260.0f;          // 縦並び時のアウトライナー高さ
 	int renameEmitterIndex_ = -1;            // リネーム中のエミッター
 	bool openRenamePopup_ = false;
 	int addEmitterTemplate_ = 0;             // エミッター追加時のテンプレート

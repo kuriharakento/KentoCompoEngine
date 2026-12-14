@@ -49,6 +49,7 @@
 
 // Release でも使う（USE_IMGUI が無いときは空のスタブになる）
 #include "manager/editor/DebugUIManager.h"
+#include "manager/editor/EditorWindow.h"
 
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
@@ -60,8 +61,6 @@ namespace KCE
 
 namespace
 {
-	constexpr const char* kEditorWindowTitle = "パーティクルエディター###Particle Editor";
-
 	// デバッグ表示用のサイズ定数
 	constexpr float kAxisSize = 0.5f;
 	// シーンに試し置きするエフェクトの名前の頭と、置くときのカメラからの距離
@@ -75,10 +74,6 @@ namespace
 	constexpr int kCircleSegments = 16;
 	constexpr int kConeSegments = 8;
 	
-	// レイアウト: この幅以上ならアウトライナーとインスペクタを横並びにする
-	constexpr float kWideLayoutWidth = 720.0f;
-	constexpr float kSplitterHeight = 6.0f;
-	constexpr float kMinOutlinerHeight = 80.0f;
 	constexpr float kEmitterRowExtraPadding = 4.0f; // アウトライナーのエミッター行に足す縦余白
 
 	// 数学定数
@@ -86,7 +81,60 @@ namespace
 	constexpr float kTwoPi = 2.0f * kPi;
 }
 
-ParticleEditor::ParticleEditor() = default;
+class ParticleEditor::Window : public EditorWindow
+{
+public:
+	explicit Window(ParticleEditor& editor)
+		: EditorWindow("ParticleEditorWindow", "パーティクルエディター"), editor_(editor)
+	{
+#ifdef USE_IMGUI
+		AddPanel("アウトライナー", PanelSlot::Left, [this]() { editor_.DrawOutliner(); });
+		AddPanel("プレビュー", PanelSlot::Center, [this]() {
+			if (editor_.preview_) editor_.preview_->DrawImGui();
+			else ImGui::TextDisabled("エフェクトはゲームのシーンに出ます");
+		});
+		AddPanel("詳細", PanelSlot::Right, [this]() { editor_.DrawInspector(); });
+#endif
+	}
+
+private:
+	void DrawToolbar() override
+	{
+#ifdef USE_IMGUI
+		editor_.ValidateSelection();
+		editor_.DrawToolbar();
+#endif
+	}
+	void DrawPopups() override
+	{
+#ifdef USE_IMGUI
+		editor_.DrawDialogs();
+#endif
+	}
+	bool Save() override
+	{
+#ifdef USE_IMGUI
+		if (editor_.effectPath_.empty())
+		{
+			editor_.showSaveAsDialog_ = true;
+			return false;
+		}
+		return editor_.SaveEffect(editor_.effectPath_);
+#else
+		return false;
+#endif
+	}
+
+	ParticleEditor& editor_;
+};
+
+ParticleEditor::ParticleEditor() : window_(std::make_unique<Window>(*this)) {}
+
+void ParticleEditor::MarkDirty()
+{
+	window_->MarkDirty();
+}
+
 ParticleEditor::~ParticleEditor()
 {
 #ifdef USE_IMGUI
@@ -128,13 +176,13 @@ void ParticleEditor::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager,
 	NewEffect();
 
 #ifdef USE_IMGUI
-	// 最初は閉じておく。「表示」メニューから開く
-	DebugUIManager::GetInstance()->RegisterWindow(this, kEditorWindowTitle, [this]() { this->DrawImGui(); }, EditorDock::Right, false);
+	// 最初は閉じておく。「ウィンドウ」メニューから開く
+	DebugUIManager::GetInstance()->RegisterEditor(this, *window_);
 	RegisterSceneTools();
 #endif
 }
 
-void ParticleEditor::DrawImGui()
+void ParticleEditor::ValidateSelection()
 {
 #ifdef USE_IMGUI
 	// 選択状態の検証（削除・読み込みで無効になった選択を解除する）
@@ -152,53 +200,12 @@ void ParticleEditor::DrawImGui()
 		inspectorTarget_ = InspectorTarget::Emitter;
 	}
 
-	ImGui::PushID(this);
-	ImGui::PushID("Toolbar"); DrawToolbar(); ImGui::PopID();
-	ImGui::Separator();
+#endif
+}
 
-	// 幅が十分あれば左右2ペイン、狭ければ上下（スプリッタで高さ調整）
-	const ImVec2 available = ImGui::GetContentRegionAvail();
-	if (available.x >= kWideLayoutWidth)
-	{
-		if (ImGui::BeginTable("##ParticleEditorLayout", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
-		{
-			ImGui::TableSetupColumn("Outliner", ImGuiTableColumnFlags_WidthStretch, 0.4f);
-			ImGui::TableSetupColumn("Inspector", ImGuiTableColumnFlags_WidthStretch, 0.6f);
-			ImGui::TableNextRow();
-			ImGui::TableNextColumn();
-			ImGui::BeginChild("##Outliner", ImVec2(0.0f, available.y));
-			DrawOutliner();
-			ImGui::EndChild();
-			ImGui::TableNextColumn();
-			ImGui::BeginChild("##Inspector", ImVec2(0.0f, available.y));
-			DrawInspector();
-			ImGui::EndChild();
-			ImGui::EndTable();
-		}
-	}
-	else
-	{
-		const float maxOutlinerHeight = (std::max)(kMinOutlinerHeight, available.y - kMinOutlinerHeight);
-		outlinerHeight_ = (std::clamp)(outlinerHeight_, kMinOutlinerHeight, maxOutlinerHeight);
-		ImGui::BeginChild("##Outliner", ImVec2(0.0f, outlinerHeight_), ImGuiChildFlags_Borders);
-		DrawOutliner();
-		ImGui::EndChild();
-
-		// スプリッタ
-		ImGui::InvisibleButton("##OutlinerSplitter", ImVec2(-1.0f, kSplitterHeight));
-		if (ImGui::IsItemActive()) outlinerHeight_ += ImGui::GetIO().MouseDelta.y;
-		if (ImGui::IsItemHovered() || ImGui::IsItemActive()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
-		const ImVec2 splitterMin = ImGui::GetItemRectMin();
-		const ImVec2 splitterMax = ImGui::GetItemRectMax();
-		const float splitterY = (splitterMin.y + splitterMax.y) * 0.5f;
-		ImGui::GetWindowDrawList()->AddLine(ImVec2(splitterMin.x, splitterY), ImVec2(splitterMax.x, splitterY),
-			ImGui::GetColorU32(ImGui::IsItemActive() ? ImGuiCol_SeparatorActive : ImGuiCol_Separator), 2.0f);
-
-		ImGui::BeginChild("##Inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-		DrawInspector();
-		ImGui::EndChild();
-	}
-
+void ParticleEditor::DrawDialogs()
+{
+#ifdef USE_IMGUI
 	// ダイアログ
 	if (showAddEmitterDialog_) AddEmitterDialog();
 	if (showAddModuleDialog_)
@@ -206,7 +213,6 @@ void ParticleEditor::DrawImGui()
 		if (auto* emitter = GetSelectedEmitter()) AddModuleDialog(emitter);
 	}
 	if (showSaveAsDialog_) SaveAsDialog();
-	DiscardConfirmDialog();
 
 	// エミッターのリネーム
 	if (openRenamePopup_)
@@ -236,13 +242,12 @@ void ParticleEditor::DrawImGui()
 		if (ImGui::Button("Cancel")) { renameEmitterIndex_ = -1; ImGui::CloseCurrentPopup(); }
 		ImGui::EndPopup();
 	}
-	ImGui::PopID();
 #endif
 }
 
 void ParticleEditor::SetVisible(bool visible)
 {
-	DebugUIManager::GetInstance()->SetWindowVisible(kEditorWindowTitle, visible);
+	DebugUIManager::GetInstance()->SetWindowVisible(window_->GetWindowName(), visible);
 }
 
 void ParticleEditor::Update(CameraManager* camera)
@@ -251,24 +256,13 @@ void ParticleEditor::Update(CameraManager* camera)
 	// エディタを閉じていても、置いたエフェクトはシーンに残るので先に回す
 	UpdateSceneEffects();
 
-	// 窓の開け閉め（「表示」メニューや×ボタン）に合わせ、プレビュー窓も一緒に開け閉めする
-	const bool open = DebugUIManager::GetInstance()->IsWindowVisible(kEditorWindowTitle);
-	if (open != isVisible_)
-	{
-		isVisible_ = open;
-		// 開いたときはプレビューも開く（プレビューだけ×で閉じるのは自由）
-		if (open && preview_)
-		{
-			preview_->SetVisible(true);
-		}
-	}
-	// 閉じている間は何もしない（プレビューの中身も止まったまま）。
-	// プレビューは毎フレーム閉じておく。前回の窓の状態（imgui.ini）が起動後に読まれて開いてしまうことがあるため
+	isVisible_ = DebugUIManager::GetInstance()->IsWindowVisible(window_->GetWindowName());
+	// 閉じている間は何もしない（プレビューの中身も止まったまま）
 	if (!isVisible_)
 	{
 		if (preview_)
 		{
-			preview_->SetVisible(false);
+			preview_->Hide();
 		}
 		return;
 	}
@@ -611,7 +605,7 @@ void ParticleEditor::NewEffect()
 	previewRestPosition_ = currentEffect_->GetPosition();
 	effectPath_.clear();
 	strcpy_s(effectNameBuffer_, "NewEffect");
-	isDirty_ = false;
+	window_->ClearDirty();
 }
 
 void ParticleEditor::CloseCurrentEffect()
@@ -623,7 +617,7 @@ void ParticleEditor::CloseCurrentEffect()
 	previewSourceId_ = 0;
 	effectPath_.clear();
 	strcpy_s(effectNameBuffer_, "");
-	isDirty_ = false;
+	window_->ClearDirty();
 }
 
 bool ParticleEditor::SelectEmitter(size_t index)
@@ -670,7 +664,7 @@ bool ParticleEditor::LoadEffect(const std::string& path)
 		inspectorTarget_ = InspectorTarget::Effect;
 		previewSourceId_ = 0;
 		previewRestPosition_ = currentEffect_->GetPosition();
-		isDirty_ = false;
+		window_->ClearDirty();
 		operationSucceeded_ = true;
 		operationStatus_ = "Loaded: " + path;
 		const RendererKinds kinds = CollectRendererKinds();
@@ -730,7 +724,7 @@ bool ParticleEditor::SaveEffect(const std::string& path)
 			return false;
 		}
 		effectPath_ = savePath;
-		isDirty_ = false;
+		window_->ClearDirty();
 		operationSucceeded_ = true;
 		operationStatus_ = "Saved: " + savePath;
 		return true;
@@ -1002,15 +996,8 @@ namespace
 
 void ParticleEditor::DrawToolbar()
 {
-	// Ctrl+S で保存（未保存の新規エフェクトは名前を付けて保存）
-	if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S))
-	{
-		if (effectPath_.empty()) showSaveAsDialog_ = true;
-		else SaveEffect(effectPath_);
-	}
-
 	//===== ファイル操作 =====//
-	if (ImGui::Button("New")) { RunWithDiscardCheck([this]() { NewEffect(); }); }
+	if (ImGui::Button("New")) { window_->RunWithDiscardCheck([this]() { NewEffect(); }); }
 	ImGui::SameLine();
 	if (ImGui::Button("Open...")) { loadFilterBuffer_[0] = '\0'; ImGui::OpenPopup("OpenEffectPopup"); }
 	if (ImGui::BeginPopup("OpenEffectPopup"))
@@ -1029,7 +1016,7 @@ void ParticleEditor::DrawToolbar()
 			{
 				const std::string path = entry.path.string();
 				ImGui::CloseCurrentPopup();
-				RunWithDiscardCheck([this, path]() { LoadEffect(path); });
+				window_->RunWithDiscardCheck([this, path]() { LoadEffect(path); });
 			}
 		}
 		if (!anyShown) ImGui::TextDisabled("(No particle files found)");
@@ -1037,7 +1024,7 @@ void ParticleEditor::DrawToolbar()
 		ImGui::EndPopup();
 	}
 	ImGui::SameLine();
-	ImGui::PushStyleColor(ImGuiCol_Button, isDirty_ ? ImVec4(0.25f, 0.55f, 0.25f, 1.0f) : ImGui::GetStyleColorVec4(ImGuiCol_Button));
+	ImGui::PushStyleColor(ImGuiCol_Button, window_->IsDirty() ? ImVec4(0.25f, 0.55f, 0.25f, 1.0f) : ImGui::GetStyleColorVec4(ImGuiCol_Button));
 	if (ImGui::Button("Save"))
 	{
 		if (effectPath_.empty()) showSaveAsDialog_ = true;
@@ -1061,7 +1048,7 @@ void ParticleEditor::DrawToolbar()
 	}
 
 	//===== エフェクト名（未保存なら * 表示） =====//
-	if (isDirty_)
+	if (window_->IsDirty())
 	{
 		ImGui::TextColored(kDirtyColor, "*");
 		ImGui::SetItemTooltip("未保存の変更があります");
@@ -3437,6 +3424,9 @@ void ParticleEditor::AdjustPositionForRenderers()
 	else if (screenCount == 0 && atCenter) currentEffect_->SetPosition({});
 }
 
+#endif
+
+// 読み込み（LoadEffect）からも使うので、エディタの UI が無いビルドにも入れる
 ParticleEditor::RendererKinds ParticleEditor::CollectRendererKinds(const ParticleEmitter* excluding) const
 {
 	RendererKinds kinds;
@@ -3449,6 +3439,7 @@ ParticleEditor::RendererKinds ParticleEditor::CollectRendererKinds(const Particl
 	return kinds;
 }
 
+#ifdef USE_IMGUI
 void ParticleEditor::AddEmitterDialog()
 {
 	ImGui::OpenPopup("Add Emitter");
@@ -3762,57 +3753,7 @@ void ParticleEditor::SaveAsDialog()
 	}
 }
 
-void ParticleEditor::DiscardConfirmDialog()
-{
-	if (openDiscardConfirm_)
-	{
-		ImGui::OpenPopup("Unsaved Changes");
-		openDiscardConfirm_ = false;
-	}
-
-	if (ImGui::BeginPopupModal("Unsaved Changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-	{
-		ImGui::Text("\"%s\" には未保存の変更があります。", effectNameBuffer_);
-		ImGui::Text("変更を破棄して続けますか？");
-		ImGui::Spacing();
-
-		std::function<void()> action;
-		if (!effectPath_.empty() && ImGui::Button("Save and Continue"))
-		{
-			if (SaveEffect(effectPath_)) action = std::move(pendingDiscardAction_);
-			ImGui::CloseCurrentPopup();
-		}
-		if (!effectPath_.empty()) ImGui::SameLine();
-		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.6f, 0.2f, 0.2f, 1.0f));
-		if (ImGui::Button("Discard"))
-		{
-			action = std::move(pendingDiscardAction_);
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::PopStyleColor();
-		ImGui::SameLine();
-		if (ImGui::Button("Cancel"))
-		{
-			pendingDiscardAction_ = nullptr;
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::EndPopup();
-
-		if (action) action();
-	}
-}
 #endif
-
-void ParticleEditor::RunWithDiscardCheck(std::function<void()> action)
-{
-	if (!isDirty_)
-	{
-		action();
-		return;
-	}
-	pendingDiscardAction_ = std::move(action);
-	openDiscardConfirm_ = true;
-}
 
 void ParticleEditor::DuplicateEmitter(size_t index)
 {

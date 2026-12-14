@@ -417,7 +417,7 @@ void CutsceneManager::Update()
 #ifdef USE_IMGUI
 void CutsceneManager::RegisterDebugUI()
 {
-	DebugUIManager::GetInstance()->RegisterWindow(this, "カットシーン###Cutscene", [this]() { DrawImGui(); }, EditorDock::Bottom);
+	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "デバッグ", "カットシーン再生", [this]() { DrawImGui(); });
 }
 
 void CutsceneManager::DrawImGui()

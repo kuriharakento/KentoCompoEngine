@@ -17,7 +17,7 @@ class RenderView;
 class SrvManager;
 
 /**
- * @brief パーティクルエディタのプレビュー窓
+ * @brief パーティクルエディタのプレビュー
  *
  * @details ゲームのパーティクル（グローバルの ParticleManager）とは別の ParticleManager を持ち、
  *          その中身だけを、背景色の上に専用のカメラで描いて ImGui の窓に出す。
@@ -25,7 +25,7 @@ class SrvManager;
  *
  *          - カメラは EditorOrbitCamera（右ドラッグで回る・中ドラッグで平行移動・ホイールで寄る・F で戻る）
  *          - 時間は Editor の時計で進める。ゲームの一時停止やスローの影響を受けない
- *          - 窓は DebugUIManager に「パーティクルプレビュー」として登録する
+ *          - 窓は持たない。パーティクルエディタがパネルの1つとして DrawImGui を呼ぶ
  *
  *          グローバルの ParticleManager より先に Finalize すること（パイプラインを借りているため）。
  */
@@ -58,8 +58,11 @@ public:
 	/** @brief このプレビューにだけ映るライン（エミッタの向きなど）。毎フレーム Update で空になる */
 	LineManager* GetLineManager() const { return lines_.get(); }
 
-	/** @brief 窓を開く・閉じる（エディタの開閉に合わせる） */
-	void SetVisible(bool visible);
+	/** @brief ビューの描画を止める。エディタを閉じている間は Update が呼ばれないので、閉じたときに呼ぶ */
+	void Hide();
+
+	/** @brief パネルの中身（画像と操作） */
+	void DrawImGui();
 
 	/** @brief 2D（画面座標）のエフェクトを見るときは true。枠を出して、左ドラッグで位置を動かせるようにする */
 	void SetScreenMode(bool enabled) { screenMode_ = enabled; }
@@ -71,8 +74,6 @@ public:
 	void SetBackgroundColor(float r, float g, float b);
 
 private:
-	/** @brief 窓の中身（画像と操作） */
-	void DrawImGui();
 	/** @brief ビューを指定の大きさで作り直す */
 	void RecreateView(uint32_t width, uint32_t height);
 	void ReleaseView();

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/Guid.h"
+#include "manager/editor/EditorWindow.h"
 #include "sequencer/core/Sequence.h"
 #include "sequencer/core/SequencePlayer.h"
 
@@ -129,6 +130,8 @@ private:
 	SequencerEditor() = default;
 	SequencerEditor(const SequencerEditor&) = delete;
 	SequencerEditor& operator=(const SequencerEditor&) = delete;
+
+	std::unique_ptr<EditorWindow> window_;	//!< 独立エディタの窓
 
 	// --- UI描画 ---
 

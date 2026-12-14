@@ -69,18 +69,6 @@ void InspectorSection(const char* label)
 	ImGui::SeparatorText(label);
 }
 
-/** @brief 大文字小文字を区別せず、text に filter が含まれるか。filter が空なら常に真 */
-bool MatchesFilter(const std::string& text, const char* filter)
-{
-	if (filter[0] == '\0')
-	{
-		return true;
-	}
-	const std::string needle = filter;
-	const auto it = std::search(text.begin(), text.end(), needle.begin(), needle.end(),
-		[](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
-	return it != text.end();
-}
 } // namespace
 
 std::unique_ptr<GameObjectEditor> GameObjectEditor::instance_ = nullptr;
@@ -123,13 +111,8 @@ void GameObjectEditor::Initialize()
 	UpdatePrefabFileList();
 
 #ifdef USE_IMGUI
-	// 一覧は専用ウィンドウ（Hierarchy と同じ左の置き場所にタブで並ぶ）、詳細は Inspector に出す
-	DebugUIManager::GetInstance()->RegisterWindow(
-		this,
-		"GameObject###GameObjectTree",
-		[this]() { this->DrawListImGui(); },
-		EditorDock::Left
-	);
+	// 一覧は Hierarchy、詳細は Inspector に出す
+	DebugUIManager::GetInstance()->RegisterHierarchySection(this, "GameObject", [this]() { this->DrawListImGui(); });
 	DebugUIManager::GetInstance()->RegisterInspector(
 		this,
 		SelectionKind::GameObject,
@@ -250,9 +233,6 @@ void GameObjectEditor::DrawListImGui()
 		DrawCreateMenu(nullptr, actions);
 		ImGui::EndPopup();
 	}
-	ImGui::SetNextItemWidth(-FLT_MIN);
-	ImGui::InputTextWithHint("##gameobject_filter", "検索", filter_, sizeof(filter_));
-
 	const auto& objects = GameObjectManager::GetInstance()->GetGameObjects();
 	for (GameObject* obj : objects)
 	{
@@ -263,17 +243,6 @@ void GameObjectEditor::DrawListImGui()
 	}
 	GameObject*& objectToDelete = actions.toDelete;
 	GameObject*& objectToDuplicate = actions.toDuplicate;
-
-	// 一覧の空いている所で右クリックしても作れる
-	if (ImGui::BeginPopupContextWindow("GameObjectListMenu", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
-	{
-		if (ImGui::BeginMenu("GameObjectを作成"))
-		{
-			DrawCreateMenu(nullptr, actions);
-			ImGui::EndMenu();
-		}
-		ImGui::EndPopup();
-	}
 
 	// Ctrl+D でも複製する（一覧にフォーカスがあるとき）
 	if (selected_ && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false))
@@ -340,10 +309,10 @@ void GameObjectEditor::DrawObjectNode(GameObject* obj, PendingActions& actions)
 #ifdef USE_IMGUI
 	const std::string label = obj->GetName() + " (" + obj->GetTag() + ")";
 	// 検索中は、自分か子孫のどれかが合えば出す（合う子の親が消えて辿れなくなるのを防ぐ）
-	const auto matches = [this](const auto& self, const GameObject* node) -> bool
+	const auto matches = [](const auto& self, const GameObject* node) -> bool
 	{
 		const std::string text = node->GetName() + " (" + node->GetTag() + ")";
-		if (MatchesFilter(text, filter_)) return true;
+		if (DebugUIManager::GetInstance()->MatchesHierarchyFilter(text)) return true;
 		for (const auto& [childName, child] : node->GetChildren())
 		{
 			if (child && self(self, child.get())) return true;

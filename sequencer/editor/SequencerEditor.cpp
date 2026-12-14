@@ -511,7 +511,9 @@ void SequencerEditor::Initialize(CameraManager* cameraManager, LightManager* lig
 	});
 
 	DebugUIManager* debugUI = DebugUIManager::GetInstance();
-	debugUI->RegisterWindow(this, "シーケンサ###Sequencer", [this]() { DrawTimelineWindow(); }, EditorDock::Bottom);
+	// 独立エディタ。初めは閉じていて、「ウィンドウ」メニューから開く。Ctrl+S は中身（HandleShortcuts）が受ける
+	window_ = std::make_unique<SinglePanelEditor>("SequencerWindow", "シーケンサ", "タイムライン", [this]() { DrawTimelineWindow(); });
+	debugUI->RegisterEditor(this, *window_);
 	debugUI->RegisterInspector(this, SelectionKind::SequenceTrack, [this](const SelectionItem&) { DrawInspectorWindow(); });
 	debugUI->RegisterInspector(this, SelectionKind::SequenceKey, [this](const SelectionItem&) { DrawInspectorWindow(); });
 	debugUI->RegisterInspector(this, SelectionKind::GameObject,

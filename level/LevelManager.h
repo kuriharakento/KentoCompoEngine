@@ -110,7 +110,6 @@ private:
 	// 新規作成する名前の入力欄
 	std::array<char, 128> newStageName_{};
 	// 要素の一覧を絞り込む検索欄
-	std::array<char, 128> elementFilter_{};
 	// 読み込みに失敗した理由。次に読み込むまで出しておく
 	std::string loadError_;
 	// 「保存していない変更」表示用。IsDirty は Level 全体を Serialize するので、操作が終わったときだけ調べて結果を持っておく

@@ -2,6 +2,7 @@
 
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
+#include "manager/editor/EditorWindow.h"
 #include "manager/editor/SettingsStore.h"
 #include "externals/imgui/imgui_internal.h"
 #include <algorithm>
@@ -51,6 +52,7 @@ constexpr char kSettingsPagePrefix[] = "settings_page=";
 constexpr char kHierarchyWindowName[] = "Hierarchy###Hierarchy";
 constexpr char kInspectorWindowName[] = "Inspector###Inspector";
 constexpr char kSettingsWindowName[] = "Settings###Settings";
+constexpr char kGameWindowName[] = "ゲーム###GameTools";
 constexpr char kSystemCategoryName[] = "システム";
 constexpr char kDebugCategoryName[] = "デバッグ";
 
@@ -162,6 +164,19 @@ void DebugUIManager::RegisterWindow(void* owner, const std::string& name, std::f
 	windows_.push_back({ owner, name, dock, std::move(draw), visible, defaultVisible });
 }
 
+void DebugUIManager::RegisterEditor(void* owner, EditorWindow& editor)
+{
+	RegisterWindow(owner, editor.GetWindowName(), [] {}, EditorDock::Floating, false);
+	for (auto& window : windows_)
+	{
+		if (window.owner == owner && window.name == editor.GetWindowName())
+		{
+			window.editor = &editor;
+			return;
+		}
+	}
+}
+
 bool DebugUIManager::IsWindowVisible(const std::string& name) const
 {
 	for (const auto& window : windows_)
@@ -263,6 +278,23 @@ void DebugUIManager::RegisterHierarchySection(void* owner, const std::string& na
 	hierarchySections_.push_back({ owner, name, std::move(draw) });
 }
 
+void DebugUIManager::RegisterGameSection(void* owner, const std::string& name, std::function<void()> draw)
+{
+	if (!owner || name.empty() || !draw)
+	{
+		return;
+	}
+	for (auto& section : gameSections_)
+	{
+		if (section.owner == owner && section.name == name)
+		{
+			section.draw = std::move(draw);
+			return;
+		}
+	}
+	gameSections_.push_back({ owner, name, std::move(draw) });
+}
+
 void DebugUIManager::RegisterMainMenu(void* owner, const std::string& name, std::function<void()> draw)
 {
 	if (!owner || name.empty() || !draw)
@@ -309,6 +341,7 @@ void DebugUIManager::Unregister(void* owner)
 	std::erase_if(inspectorPages_, removeOwner);
 	std::erase_if(overlays_, removeOwner);
 	std::erase_if(hierarchySections_, removeOwner);
+	std::erase_if(gameSections_, removeOwner);
 	std::erase_if(mainMenus_, removeOwner);
 	std::erase_if(dialogs_, removeOwner);
 	RebuildSettingsCategories();
@@ -322,6 +355,7 @@ void DebugUIManager::Clear()
 	inspectorPages_.clear();
 	overlays_.clear();
 	hierarchySections_.clear();
+	gameSections_.clear();
 	mainMenus_.clear();
 	dialogs_.clear();
 	for (auto& names : dockWindowNames_)
@@ -340,11 +374,18 @@ void DebugUIManager::Draw()
 		}
 		DockOnFirstOpen(window.name, window.dock);
 		const bool wasVisible = window.visible;
-		if (ImGui::Begin(window.name.c_str(), &window.visible))
+		if (window.editor)
 		{
-			window.draw();
+			window.editor->Draw(window.visible);
 		}
-		ImGui::End();
+		else
+		{
+			if (ImGui::Begin(window.name.c_str(), &window.visible))
+			{
+				window.draw();
+			}
+			ImGui::End();
+		}
 		if (wasVisible != window.visible)
 		{
 			SaveSettings();
@@ -352,6 +393,7 @@ void DebugUIManager::Draw()
 	}
 	DrawHierarchy();
 	DrawInspector();
+	DrawGameWindow();
 	DrawSettings();
 }
 
@@ -421,6 +463,28 @@ void DebugUIManager::DrawInspector()
 		if (!found)
 		{
 			ImGui::TextUnformatted("この種類の詳細表示はまだ登録されていません。");
+		}
+	}
+	ImGui::End();
+}
+
+void DebugUIManager::DrawGameWindow()
+{
+	if (gameSections_.empty())
+	{
+		return;
+	}
+	DockOnFirstOpen(kGameWindowName, EditorDock::Right);
+	if (ImGui::Begin(kGameWindowName))
+	{
+		for (const auto& section : gameSections_)
+		{
+			ImGui::PushID(section.name.c_str());
+			if (ImGui::CollapsingHeader(section.name.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				section.draw();
+			}
+			ImGui::PopID();
 		}
 	}
 	ImGui::End();
@@ -583,6 +647,10 @@ const std::vector<std::string>& DebugUIManager::GetDockWindowNames(EditorDock do
 	{
 		names.push_back(fixedName);
 	}
+	if (dock == EditorDock::Right)
+	{
+		names.push_back(kGameWindowName);
+	}
 	return names;
 }
 
@@ -656,6 +724,10 @@ void DebugUIManager::RequestLayoutReset()
 	for (auto& window : windows_)
 	{
 		window.visible = window.defaultVisible;
+		if (window.editor)
+		{
+			window.editor->RequestLayoutReset();
+		}
 	}
 	resetLayoutRequested_ = true;
 	SaveSettings();

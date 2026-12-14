@@ -666,6 +666,9 @@
     <ClCompile Include="manager\editor\DebugUIManager.cpp">
       <Filter>manager\editor</Filter>
     </ClCompile>
+    <ClCompile Include="manager\editor\EditorWindow.cpp">
+      <Filter>manager\editor</Filter>
+    </ClCompile>
     <ClCompile Include="manager\editor\GameObjectEditor.cpp">
       <Filter>manager\editor</Filter>
     </ClCompile>
@@ -1434,6 +1437,9 @@
       <Filter>manager\editor</Filter>
     </ClInclude>
     <ClInclude Include="manager\editor\DebugUIManager.h">
+      <Filter>manager\editor</Filter>
+    </ClInclude>
+    <ClInclude Include="manager\editor\EditorWindow.h">
       <Filter>manager\editor</Filter>
     </ClInclude>
     <ClInclude Include="manager\editor\GameObjectEditor.h">

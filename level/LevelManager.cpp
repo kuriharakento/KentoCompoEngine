@@ -52,8 +52,8 @@ void LevelManager::Initialize(const SceneContext& context)
 	// モニターは、映すカメラより後に登録する
 	RegisterElementType(MonitorElement::MakeType());
 #ifdef USE_IMGUI
-	// 初めて開くときは、Hierarchy と同じ左側のタブに入る
-	DebugUIManager::GetInstance()->RegisterWindow(this, "Level###Level", [this]() { DrawWindowImGui(); }, EditorDock::Left);
+	// 一覧は Hierarchy の区画に出す。詳細は Inspector
+	DebugUIManager::GetInstance()->RegisterHierarchySection(this, "Level", [this]() { DrawWindowImGui(); });
 	// 要素ごとの詳細とギズモは、選ばれた物の持ち主に渡す（持ち主でなければ要素が何もしない）
 	for (const SelectionKind kind : { SelectionKind::Text3D, SelectionKind::Camera, SelectionKind::StageMonitor, SelectionKind::Sprite2D })
 	{
@@ -178,13 +178,6 @@ void LevelManager::Update()
 namespace
 {
 /** @brief 大文字と小文字を区別せず、text が needle を含むか。needle が空なら真 */
-bool ContainsIgnoreCase(const std::string& text, const char* needle)
-{
-	const std::string target(needle);
-	const auto found = std::search(text.begin(), text.end(), target.begin(), target.end(),
-		[](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
-	return target.empty() || found != text.end();
-}
 
 /** @brief Level 名にしてよいか。ファイル名になるので、パスや使えない文字を含めない */
 bool IsValidStageName(const std::string& name)
@@ -533,14 +526,11 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 		ImGui::EndPopup();
 	}
 
-	ImGui::SetNextItemWidth(-FLT_MIN);
-	ImGui::InputTextWithHint("##ElementFilter", "検索", elementFilter_.data(), elementFilter_.size());
-	ImGui::BeginChild("StageElements", ImVec2(0.0f, 0.0f), true);
 	std::string removeName;
 	std::string duplicateName;
 	for (const auto& element : stage.GetElements())
 	{
-		if (!ContainsIgnoreCase(element->GetName(), elementFilter_.data()))
+		if (!DebugUIManager::GetInstance()->MatchesHierarchyFilter(element->GetName()))
 		{
 			continue;
 		}
@@ -570,12 +560,6 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 		}
 		ImGui::PopID();
 	}
-	// 一覧の空いている所で右クリックしても足せる
-	if (ImGui::BeginPopupContextWindow("StageListMenu", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
-	{
-		drawAddMenuItems();
-		ImGui::EndPopup();
-	}
 	// 描き終えてから外す。描画中に並びを変えない
 	if (!removeName.empty())
 	{
@@ -587,7 +571,6 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 		DuplicateElement(stage, duplicateName);
 		dirtyCheckRequested_ = true;
 	}
-	ImGui::EndChild();
 
 	// 名前の変更。メニューの中では開けないので、フラグを受けてここで開く
 	if (renamePopupRequested_)

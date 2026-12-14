@@ -13,6 +13,8 @@ struct ImGuiTextBuffer;
 
 namespace KCE
 {
+class EditorWindow;
+
 /**
  * @brief エディタの初期ドッキング先。
  * @details Floating はどこにもドッキングせず、画面の真ん中に浮かせて開く（後から増やす窓など）。
@@ -47,6 +49,12 @@ public:
 	 */
 	void RegisterWindow(void* owner, const std::string& name, std::function<void()> draw, EditorDock dock, bool defaultVisible = true);
 	/**
+	 * @brief 独立エディタを登録する。初めは閉じていて、「ウィンドウ」メニューから開く。
+	 * @param owner 登録元。Unregister で外すときの鍵
+	 * @param editor 登録元が持つ。Unregister するまで生きている前提
+	 */
+	void RegisterEditor(void* owner, EditorWindow& editor);
+	/**
 	 * @brief 登録した独立ウィンドウが開いているか返す。
 	 * @param name RegisterWindow に渡した名前
 	 * @return 開いていれば真。タブの裏に隠れていても開いている扱い。登録が無ければ偽
@@ -75,6 +83,11 @@ public:
 	 * @param draw 一覧の描画。選んだら SelectionContext へ伝える
 	 */
 	void RegisterHierarchySection(void* owner, const std::string& name, std::function<void()> draw);
+	/**
+	 * @brief 「ゲーム」窓の区画を登録する。区画は登録順に折りたたみ見出しで並ぶ。
+	 * @details ゲーム固有の調整や確認をここに集める。区画が1つも無い間は窓を出さない
+	 */
+	void RegisterGameSection(void* owner, const std::string& name, std::function<void()> draw);
 	/**
 	 * @brief Hierarchy の検索欄の文字に、text が当てはまるか返す。大文字と小文字は区別しない。
 	 * @details 検索欄が空なら常に真。区画の描画から、行を絞るのに使う
@@ -127,12 +140,14 @@ public:
 	void Initialize() {}
 	void Finalize() {}
 	void RegisterWindow(void*, const std::string&, std::function<void()>, EditorDock, bool = true) {}
+	void RegisterEditor(void*, EditorWindow&) {}
 	bool IsWindowVisible(const std::string&) const { return false; }
 	void SetWindowVisible(const std::string&, bool) {}
 	void RegisterSettingsPage(void*, const std::string&, const std::string&, std::function<void()>) {}
 	void RegisterInspector(void*, SelectionKind, std::function<void(const SelectionItem&)>) {}
 	void RegisterSceneOverlay(void*, std::function<void()>) {}
 	void RegisterHierarchySection(void*, const std::string&, std::function<void()>) {}
+	void RegisterGameSection(void*, const std::string&, std::function<void()>) {}
 	bool MatchesHierarchyFilter(const std::string&) const { return true; }
 	void RegisterMainMenu(void*, const std::string&, std::function<void()>) {}
 	void RegisterDialog(void*, std::function<void()>) {}
@@ -166,6 +181,7 @@ private:
 		std::function<void()> draw;				//!< 中身の描画
 		bool visible = true;					//!< 今の表示状態
 		bool defaultVisible = true;				//!< 初期レイアウトでの表示状態
+		EditorWindow* editor = nullptr;			//!< 独立エディタなら、枠ごと描く。所有しない
 	};
 	/** @brief Settings のページ1つぶんの登録。 */
 	struct SettingsPage
@@ -214,6 +230,8 @@ private:
 	void DrawHierarchy();
 	/** @brief 1つの Inspector に、今の選択に合った中身を描く。 */
 	void DrawInspector();
+	/** @brief 「ゲーム」窓に、登録された区画を並べて描く。 */
+	void DrawGameWindow();
 	/** @brief 左に一覧、右に中身の Settings を描く。 */
 	void DrawSettings();
 	/**
@@ -241,6 +259,7 @@ private:
 	std::vector<InspectorPage> inspectorPages_;
 	std::vector<Overlay> overlays_;
 	std::vector<HierarchySection> hierarchySections_;
+	std::vector<HierarchySection> gameSections_;	//!< 「ゲーム」窓の区画
 	std::vector<MainMenu> mainMenus_;
 	std::vector<Dialog> dialogs_;
 	// GetDockWindowNames の結果。呼ぶたびに作り直すが、領域は使い回す

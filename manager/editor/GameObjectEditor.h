@@ -120,7 +120,6 @@ private:
 	char fileNameBuf_[128] = "gameObject.json";
 	char prefabFileNameBuf_[128] = "prefab.json";
 	// 一覧ウィンドウの検索文字列
-	char filter_[128] = "";
 
 	// 新規作成の名前入力ダイアログ
 	bool openCreateDialog_ = false;

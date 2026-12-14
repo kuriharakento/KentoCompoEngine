@@ -54,7 +54,11 @@ void ParticleManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager
 	pipeline_ = pipelineManager_.get();
 
 #ifdef USE_IMGUI
-	DebugUIManager::GetInstance()->RegisterWindow(this, "パーティクル###Particle Manager", [this]() { this->DrawImGui(); }, EditorDock::Right);
+	// 統計はゲームの箱の分だけを出す（プレビュー用の箱は登録しない）
+	if (this == GetInstance())
+	{
+		DebugUIManager::GetInstance()->RegisterSettingsPage(this, "デバッグ", "パーティクル統計", [this]() { this->DrawImGui(); });
+	}
 #endif
 }
 

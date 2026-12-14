@@ -9,7 +9,6 @@
 #include "graphics/2d/Sprite.h"
 #include "graphics/view/ISubViewProvider.h"
 #include "graphics/view/RenderView.h"
-#include "manager/editor/DebugUIManager.h"
 #include "manager/graphics/LineManager.h"
 #include "manager/scene/CameraManager.h"
 #include "time/TimeManager.h"
@@ -22,7 +21,6 @@ namespace KCE
 {
 namespace
 {
-constexpr const char* kWindowTitle = "パーティクルプレビュー###Particle Preview";
 constexpr const char* kCameraName = "ParticlePreview";
 // ビューの大きさ。ドラッグ中の細かい変化で作り直さないよう、この刻みに丸める
 constexpr uint32_t kSizeStep = 16;
@@ -68,21 +66,10 @@ void ParticlePreview::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager
 
 	lines_ = std::make_unique<LineManager>();
 	lines_->Initialize(dxCommon, cameraManager_.get());
-
-#ifdef USE_IMGUI
-	// 最初は閉じておく。エディタを開いたときに一緒に開く
-	DebugUIManager::GetInstance()->RegisterWindow(this, kWindowTitle, [this]() { this->DrawImGui(); }, EditorDock::Floating, false);
-#endif
 }
 
 void ParticlePreview::Finalize()
 {
-#ifdef USE_IMGUI
-	if (DebugUIManager::HasInstance())
-	{
-		DebugUIManager::GetInstance()->Unregister(this);
-	}
-#endif
 	ReleaseView();
 	if (particles_)
 	{
@@ -129,13 +116,10 @@ void ParticlePreview::Update()
 	particles_->Update(cameraManager_.get(), time.GetRealDeltaTime(time.EditorClock()));
 }
 
-void ParticlePreview::SetVisible(bool visible)
+void ParticlePreview::Hide()
 {
-	DebugUIManager::GetInstance()->SetWindowVisible(kWindowTitle, visible);
-
-	// 閉じるときはビューの描画も止める。エディタが閉じている間は Update が呼ばれず、
 	// 止めないと最後の絵を毎フレーム描き続けてしまう
-	if (!visible && view_)
+	if (view_)
 	{
 		view_->SetEnabled(false);
 	}
