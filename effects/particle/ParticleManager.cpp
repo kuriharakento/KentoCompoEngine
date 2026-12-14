@@ -429,6 +429,8 @@ ParticleEffect* ParticleManager::Load(const std::string& name, const std::string
 	// Play()は呼ばない（非アクティブ状態で保持）
 	// 手動管理する場合は自動削除オフにするのが安全
 	effect->SetAutoRemove(false); 
+	// エミッターは作った直後から「生成中」で、Play() を呼ばないだけだと次の更新で出るので、生成を止めておく
+	effect->Stop();
 
 	ParticleEffect* ptr = effect.get();
 	AdoptEffect(std::move(effect));
