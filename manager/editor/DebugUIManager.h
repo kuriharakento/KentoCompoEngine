@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "editor/SelectionContext.h"
+#include "manager/editor/CommandPalette.h"
 
 struct ImGuiContext;
 struct ImGuiSettingsHandler;
@@ -105,6 +106,12 @@ public:
 	 *          メニューではフラグを立てるだけにして、開くのと中身はここで描く
 	 */
 	void RegisterDialog(void* owner, std::function<void()> draw);
+	/**
+	 * @brief コマンドパレット（Ctrl+P）に並べる行を登録する。
+	 * @param collect パレットを開くたびに呼び、行を足してもらう
+	 * @details ウィンドウ・Settings のページ・「ゲーム」窓の区画は、登録しなくても並ぶ
+	 */
+	void RegisterCommands(void* owner, std::function<void(std::vector<EditorCommand>&)> collect);
 	/** @brief owner が登録した項目をすべて外す。 */
 	void Unregister(void* owner);
 	/** @brief 登録を全部外す。覚えた表示状態は消さない。 */
@@ -151,6 +158,7 @@ public:
 	bool MatchesHierarchyFilter(const std::string&) const { return true; }
 	void RegisterMainMenu(void*, const std::string&, std::function<void()>) {}
 	void RegisterDialog(void*, std::function<void()>) {}
+	void RegisterCommands(void*, std::function<void(std::vector<EditorCommand>&)>) {}
 	void Unregister(void*) {}
 	void Clear() {}
 	void Draw() {}
@@ -226,6 +234,18 @@ private:
 		std::function<void()> draw;		//!< 小窓の描画
 	};
 
+	/** @brief コマンドパレットの行の登録元1つぶん。 */
+	struct CommandSource
+	{
+		void* owner = nullptr;											//!< 登録元。所有しない
+		std::function<void(std::vector<EditorCommand>&)> collect;		//!< 行を足す
+	};
+
+	/** @brief コマンドパレットに並べる行を集める。 */
+	void CollectCommands(std::vector<EditorCommand>& commands);
+	/** @brief ウィンドウを開いて手前に出す。 */
+	void ShowWindow(const std::string& name);
+
 	/** @brief 1つの Hierarchy に、登録された区画を並べて描く。 */
 	void DrawHierarchy();
 	/** @brief 1つの Inspector に、今の選択に合った中身を描く。 */
@@ -262,6 +282,9 @@ private:
 	std::vector<HierarchySection> gameSections_;	//!< 「ゲーム」窓の区画
 	std::vector<MainMenu> mainMenus_;
 	std::vector<Dialog> dialogs_;
+	std::vector<CommandSource> commandSources_;
+	CommandPalette commandPalette_;
+	std::string pendingFocus_;	//!< このフレームの描画の後で手前に出すウィンドウ名（空なら無し）
 	// GetDockWindowNames の結果。呼ぶたびに作り直すが、領域は使い回す
 	std::array<std::vector<std::string>, kEditorDockCount> dockWindowNames_;
 	std::string selectedSettingsPage_;

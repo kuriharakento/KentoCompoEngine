@@ -128,6 +128,7 @@
     <ClCompile Include="manager\editor\ConsoleLog.cpp" />
     <ClCompile Include="manager\editor\DebugUIManager.cpp" />
     <ClCompile Include="manager\editor\EditorWindow.cpp" />
+    <ClCompile Include="manager\editor\CommandPalette.cpp" />
     <ClCompile Include="manager\editor\EditorWidgets.cpp" />
     <ClCompile Include="manager\editor\GameObjectEditor.cpp" />
     <ClCompile Include="manager\editor\ImGuiManager.cpp" />
@@ -381,6 +382,7 @@
     <ClInclude Include="manager\editor\ConsoleLog.h" />
     <ClInclude Include="manager\editor\DebugUIManager.h" />
     <ClInclude Include="manager\editor\EditorWindow.h" />
+    <ClInclude Include="manager\editor\CommandPalette.h" />
     <ClInclude Include="manager\editor\EditorWidgets.h" />
     <ClInclude Include="manager\editor\GameObjectEditor.h" />
     <ClInclude Include="manager\editor\ImGuiManager.h" />

@@ -344,6 +344,7 @@ void DebugUIManager::Unregister(void* owner)
 	std::erase_if(gameSections_, removeOwner);
 	std::erase_if(mainMenus_, removeOwner);
 	std::erase_if(dialogs_, removeOwner);
+	std::erase_if(commandSources_, removeOwner);
 	RebuildSettingsCategories();
 }
 
@@ -358,6 +359,7 @@ void DebugUIManager::Clear()
 	gameSections_.clear();
 	mainMenus_.clear();
 	dialogs_.clear();
+	commandSources_.clear();
 	for (auto& names : dockWindowNames_)
 	{
 		names.clear();
@@ -395,6 +397,67 @@ void DebugUIManager::Draw()
 	DrawInspector();
 	DrawGameWindow();
 	DrawSettings();
+	// 閉じていたウィンドウは今のフレームで作られるので、描いた後でないと手前に出せない
+	if (!pendingFocus_.empty())
+	{
+		ImGui::SetWindowFocus(pendingFocus_.c_str());
+		pendingFocus_.clear();
+	}
+	commandPalette_.Draw([this](std::vector<EditorCommand>& commands) { CollectCommands(commands); });
+}
+
+void DebugUIManager::RegisterCommands(void* owner, std::function<void(std::vector<EditorCommand>&)> collect)
+{
+	if (!owner || !collect)
+	{
+		return;
+	}
+	commandSources_.push_back({ owner, std::move(collect) });
+}
+
+void DebugUIManager::ShowWindow(const std::string& name)
+{
+	SetWindowVisible(name, true);
+	pendingFocus_ = name;
+}
+
+void DebugUIManager::CollectCommands(std::vector<EditorCommand>& commands)
+{
+	const auto addWindow = [this, &commands](const std::string& name)
+	{
+		// "見出し###ID" の見出しだけを出す
+		commands.push_back({ "ウィンドウ", name.substr(0, name.find("##")), [this, name]() { ShowWindow(name); } });
+	};
+	for (const auto& window : windows_)
+	{
+		addWindow(window.name);
+	}
+	addWindow(kHierarchyWindowName);
+	addWindow(kInspectorWindowName);
+	addWindow(kSettingsWindowName);
+	commands.push_back({ "ウィンドウ", "Console", [this]() { SetShowConsole(true); pendingFocus_ = "Console###Console"; } });
+	commands.push_back({ "ウィンドウ", "Scene", [this]() { pendingFocus_ = "Scene###Scene"; } });
+
+	for (const auto& page : settingsPages_)
+	{
+		const std::string name = page.name;
+		commands.push_back({ "設定", page.displayName, [this, name]()
+		{
+			selectedSettingsPage_ = name;
+			settingsFilter_[0] = '\0';
+			SaveSettings();
+			ShowWindow(kSettingsWindowName);
+		} });
+	}
+	for (const auto& section : gameSections_)
+	{
+		const std::string name = section.name;
+		commands.push_back({ "ゲーム", name, [this, name]() { selectedGameSection_ = name; ShowWindow(kGameWindowName); } });
+	}
+	for (const auto& source : commandSources_)
+	{
+		source.collect(commands);
+	}
 }
 
 void DebugUIManager::DrawSceneOverlays()

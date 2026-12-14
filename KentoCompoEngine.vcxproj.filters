@@ -669,6 +669,9 @@
     <ClCompile Include="manager\editor\EditorWindow.cpp">
       <Filter>manager\editor</Filter>
     </ClCompile>
+    <ClCompile Include="manager\editor\CommandPalette.cpp">
+      <Filter>manager\editor</Filter>
+    </ClCompile>
     <ClCompile Include="manager\editor\EditorWidgets.cpp">
       <Filter>manager\editor</Filter>
     </ClCompile>
@@ -1443,6 +1446,9 @@
       <Filter>manager\editor</Filter>
     </ClInclude>
     <ClInclude Include="manager\editor\EditorWindow.h">
+      <Filter>manager\editor</Filter>
+    </ClInclude>
+    <ClInclude Include="manager\editor\CommandPalette.h">
       <Filter>manager\editor</Filter>
     </ClInclude>
     <ClInclude Include="manager\editor\EditorWidgets.h">
