@@ -1,6 +1,7 @@
 #include "ImGuiManager.h"
 
 #include "externals/imgui/imgui.h"
+#include "externals/imgui/imgui_internal.h"
 #include "externals/imgui/imgui_impl_win32.h"
 #include "externals/imgui/imgui_impl_dx12.h"
 #ifdef USE_IMGUI
@@ -169,6 +170,8 @@ void ImGuiManager::Initialize([[maybe_unused]] WinApp* winApp, [[maybe_unused]] 
 	// ドッキング機能を有効にする
 	ImGuiIO& io = ImGui::GetIO();
 	io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+	// 窓はタイトルバー（タブ）でだけ動かす。既定のままだと、余白や画像の上の左ドラッグで窓ごと動いてしまう
+	io.ConfigWindowsMoveFromTitleBarOnly = true;
 	// 窓をゲームのウィンドウの外へ出せるようにする（マルチビューポート）。
 	// ImGui の座標はスクリーン座標になるので、クライアント座標が要る所はメインビューポートの位置を引くこと
 	io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
@@ -233,6 +236,21 @@ void ImGuiManager::Begin()
 	ImGui_ImplDX12_NewFrame();
 	ImGui_ImplWin32_NewFrame();
 	ImGui::NewFrame();
+
+	// 外に出した窓は、ImGui のタイトルバーで掴んで運んでいる間だけメインへ合体させる。
+	// そうしないと、最大化や画面端へのスナップでメインの範囲に収まった瞬間に取り込まれてしまう
+	const ImGuiContext& context = *ImGui::GetCurrentContext();
+	for (int i = 1; i < context.Viewports.Size; ++i)
+	{
+		ImGuiWindow* window = context.Viewports[i]->Window;
+		if (!window)
+		{
+			continue;
+		}
+		const bool moving = context.MovingWindow && context.MovingWindow->RootWindowDockTree == window;
+		ImGuiViewportFlags& flags = window->WindowClass.ViewportFlagsOverrideSet;
+		flags = moving ? (flags & ~ImGuiViewportFlags_NoAutoMerge) : (flags | ImGuiViewportFlags_NoAutoMerge);
+	}
 
 	// ギズモのフレーム開始。ImGui::NewFrame() の後に毎フレーム呼ぶ必要がある。
 	ImGuizmo::BeginFrame();
