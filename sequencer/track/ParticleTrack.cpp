@@ -1,4 +1,5 @@
 #include "sequencer/track/ParticleTrack.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -198,7 +199,7 @@ bool ParticleTrack::CueChannel::DrawKeyValueEditor(size_t index)
 		RefreshEffectFiles();
 	}
 	const bool playable = !cue.effect.empty() && (particles->HasEffectDefinition(cue.effect) || IsSavedEffect(cue.effect));
-	if (ImGui::BeginCombo("エフェクト", cue.effect.empty() ? "(未選択)" : cue.effect.c_str()))
+	if (ImGui::BeginCombo(KCE::EditorWidgets::Property("エフェクト"), cue.effect.empty() ? "(未選択)" : cue.effect.c_str()))
 	{
 		// 開いたときだけフォルダを読み直す。開いている間に毎フレーム読むと重い
 		if (ImGui::IsWindowAppearing())
@@ -260,7 +261,7 @@ bool ParticleTrack::CueChannel::DrawKeyValueEditor(size_t index)
 
 	char nameBuffer[kNameBufferSize];
 	std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", cue.effect.c_str());
-	if (ImGui::InputText("エフェクト名", nameBuffer, sizeof(nameBuffer)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("エフェクト名"), nameBuffer, sizeof(nameBuffer)))
 	{
 		cue.effect = nameBuffer;
 		changed = true;
@@ -272,7 +273,7 @@ bool ParticleTrack::CueChannel::DrawKeyValueEditor(size_t index)
 
 	char roleBuffer[kNameBufferSize];
 	std::snprintf(roleBuffer, sizeof(roleBuffer), "%s", cue.role.c_str());
-	if (ImGui::InputText("出す場所の役", roleBuffer, sizeof(roleBuffer)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("出す場所の役"), roleBuffer, sizeof(roleBuffer)))
 	{
 		cue.role = roleBuffer;
 		changed = true;
@@ -283,13 +284,13 @@ bool ParticleTrack::CueChannel::DrawKeyValueEditor(size_t index)
 	}
 
 	ImGui::BeginDisabled(!cue.role.empty());
-	if (ImGui::DragFloat3("位置", &cue.position.x, kPositionDragSpeed))
+	if (ImGui::DragFloat3(KCE::EditorWidgets::Property("位置"), &cue.position.x, kPositionDragSpeed))
 	{
 		changed = true;
 	}
 	ImGui::EndDisabled();
 
-	if (ImGui::Checkbox("スキップ時も出す", &cue.fireOnSkip))
+	if (ImGui::Checkbox(KCE::EditorWidgets::Property("スキップ時も出す"), &cue.fireOnSkip))
 	{
 		changed = true;
 	}

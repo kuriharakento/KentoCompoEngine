@@ -1,4 +1,5 @@
 #include "graphics/postfx/FxaaRenderer.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "base/DirectXCommon.h"
 #include "base/Logger.h"
@@ -146,11 +147,11 @@ void FxaaRenderer::RegisterDebugUI()
 
 void FxaaRenderer::DrawImGui()
 {
-	ImGui::Checkbox("FXAA", &settings_.enabled);
-	ImGui::SliderFloat("サブピクセル", &settings_.subpixel, kMinSubpixel, kMaxSubpixel, "%.2f");
+	ImGui::Checkbox(KCE::EditorWidgets::Property("FXAA"), &settings_.enabled);
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("サブピクセル"), &settings_.subpixel, kMinSubpixel, kMaxSubpixel, "%.2f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("1ピクセルより細かい段差をどれだけ均すか。上げるほどぼける"); }
-	ImGui::SliderFloat("輪郭のしきい値", &settings_.edgeThreshold, kMinEdgeThreshold, kMaxEdgeThreshold, "%.3f");
-	ImGui::SliderFloat("輪郭のしきい値の下限", &settings_.edgeThresholdMin, 0.0f, kMaxEdgeThreshold, "%.3f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("輪郭のしきい値"), &settings_.edgeThreshold, kMinEdgeThreshold, kMaxEdgeThreshold, "%.3f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("輪郭のしきい値の下限"), &settings_.edgeThresholdMin, 0.0f, kMaxEdgeThreshold, "%.3f");
 }
 #endif
 } // namespace KCE

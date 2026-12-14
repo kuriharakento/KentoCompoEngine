@@ -1,4 +1,5 @@
 #include "SpriteRendererComponent.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "engine/gameobject/base/GameObject.h"
 #include "engine/gameobject/component/base/ComponentFactory.h"
@@ -107,7 +108,7 @@ void SpriteRendererComponent::DrawImGui()
 	{
 		ImGui::SetTooltip("読み込み済みの画像から選ぶ。Project ウィンドウで読み込める");
 	}
-	ImGui::ColorEdit4("色", &color_.x);
+	ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &color_.x);
 	if (ImGui::IsItemHovered())
 	{
 		ImGui::SetTooltip("位置は Transform の XY（画面の px）、回転は Z、描く順は order（小さいほど奥）");

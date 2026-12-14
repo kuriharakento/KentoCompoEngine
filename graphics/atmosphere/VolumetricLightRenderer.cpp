@@ -1,4 +1,5 @@
 #include "graphics/atmosphere/VolumetricLightRenderer.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "base/Camera.h"
 #include "base/DirectXCommon.h"
@@ -204,13 +205,13 @@ void VolumetricLightRenderer::RegisterDebugUI()
 
 void VolumetricLightRenderer::DrawImGui()
 {
-	ImGui::Checkbox("有効", &settings_.enabled);
-	ImGui::SliderFloat("濃さ", &settings_.density, 0.0f, kMaxDensity, "%.3f");
-	ImGui::SliderFloat("異方性", &settings_.anisotropy, -kMaxAnisotropy, kMaxAnisotropy, "%.2f");
+	ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &settings_.enabled);
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("濃さ"), &settings_.density, 0.0f, kMaxDensity, "%.3f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("異方性"), &settings_.anisotropy, -kMaxAnisotropy, kMaxAnisotropy, "%.2f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("正にするとライトの方を向いたときに明るく見える"); }
-	ImGui::SliderInt("ステップ数", &settings_.stepCount, kMinSteps, kMaxSteps);
-	ImGui::SliderFloat("最大距離", &settings_.maxDistance, 1.0f, kMaxDistance, "%.1f");
-	ImGui::SliderFloat("強さ", &settings_.intensity, 0.0f, kMaxIntensity, "%.2f");
+	ImGui::SliderInt(KCE::EditorWidgets::Property("ステップ数"), &settings_.stepCount, kMinSteps, kMaxSteps);
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("最大距離"), &settings_.maxDistance, 1.0f, kMaxDistance, "%.1f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("強さ"), &settings_.intensity, 0.0f, kMaxIntensity, "%.2f");
 	ImGui::TextDisabled("照らすのはビームを出しているライトの先頭 %u 本。", kMaxLights);
 }
 #endif

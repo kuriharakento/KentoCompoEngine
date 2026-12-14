@@ -1,4 +1,5 @@
 #include "sequencer/track/ComponentTrack.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -413,7 +414,7 @@ bool ComponentTrack::DrawInspectorForObject(GameObject* object)
 		// プレビュー対象が無いときは、名前を打つ
 		char componentBuffer[128];
 		std::snprintf(componentBuffer, sizeof(componentBuffer), "%s", componentTypeName_.c_str());
-		if (ImGui::InputText("Componentの種類", componentBuffer, sizeof(componentBuffer)))
+		if (ImGui::InputText(KCE::EditorWidgets::Property("Componentの種類"), componentBuffer, sizeof(componentBuffer)))
 		{
 			componentTypeName_ = componentBuffer;
 			changed = true;
@@ -429,7 +430,7 @@ bool ComponentTrack::DrawInspectorForObject(GameObject* object)
 
 	const auto& names = object->GetComponentTypeNames();
 	const auto& components = object->GetComponents();
-	if (ImGui::BeginCombo("Componentの種類", componentTypeName_.empty() ? "(選択)" : componentTypeName_.c_str()))
+	if (ImGui::BeginCombo(KCE::EditorWidgets::Property("Componentの種類"), componentTypeName_.empty() ? "(選択)" : componentTypeName_.c_str()))
 	{
 		for (size_t index = 0; index < names.size() && index < components.size(); ++index)
 		{

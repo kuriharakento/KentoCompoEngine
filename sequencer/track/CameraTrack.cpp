@@ -1,4 +1,5 @@
 #include "sequencer/track/CameraTrack.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -610,7 +611,7 @@ bool CameraTrack::DrawInspector()
 	}
 
 	ImGui::SeparatorText("フォーカス / フレーミング");
-	if (ImGui::Checkbox("注目点にピントを合わせる", &autoFocus_))
+	if (ImGui::Checkbox(KCE::EditorWidgets::Property("注目点にピントを合わせる"), &autoFocus_))
 	{
 		changed = true;
 	}
@@ -618,7 +619,7 @@ bool CameraTrack::DrawInspector()
 	{
 		ImGui::SetTooltip("被写界深度をオンにして、ピントを注目点までの距離に合わせ続ける。\n再生を止めると元の設定に戻る");
 	}
-	if (ImGui::Checkbox("注目の役が収まるように寄る", &frameTargets_))
+	if (ImGui::Checkbox(KCE::EditorWidgets::Property("注目の役が収まるように寄る"), &frameTargets_))
 	{
 		changed = true;
 	}
@@ -628,7 +629,7 @@ bool CameraTrack::DrawInspector()
 	}
 	if (frameTargets_)
 	{
-		if (ImGui::DragFloat("余白 (m)", &frameMargin_, kFrameMarginDragSpeed, 0.0f, kMaxFrameMargin, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("余白 (m)"), &frameMargin_, kFrameMarginDragSpeed, 0.0f, kMaxFrameMargin, "%.2f"))
 		{
 			frameMargin_ = std::clamp(frameMargin_, 0.0f, kMaxFrameMargin);
 			changed = true;
@@ -641,7 +642,7 @@ bool CameraTrack::DrawInspector()
 
 	ImGui::SeparatorText("揺れ");
 	int division = static_cast<int>(beatDivision_);
-	if (ImGui::Combo("拍の揺れの間隔", &division, "毎拍\0" "2拍ごと\0" "小節ごと\0"))
+	if (ImGui::Combo(KCE::EditorWidgets::Property("拍の揺れの間隔"), &division, "毎拍\0" "2拍ごと\0" "小節ごと\0"))
 	{
 		beatDivision_ = static_cast<BeatDivision>(division);
 		changed = true;
@@ -650,12 +651,12 @@ bool CameraTrack::DrawInspector()
 	{
 		ImGui::SetTooltip("Beat Shake のキーの強さ（度）だけ、この間隔ごとに画角がはねる。\nシーケンスの BPM が 0 だと揺れない");
 	}
-	if (ImGui::DragFloat("拍の揺れの戻り (秒)", &beatShakeDecay_, kBeatShakeDecayDragSpeed, kMinBeatShakeDecay, kMaxBeatShakeDecay, "%.3f"))
+	if (ImGui::DragFloat(KCE::EditorWidgets::Property("拍の揺れの戻り (秒)"), &beatShakeDecay_, kBeatShakeDecayDragSpeed, kMinBeatShakeDecay, kMaxBeatShakeDecay, "%.3f"))
 	{
 		beatShakeDecay_ = std::clamp(beatShakeDecay_, kMinBeatShakeDecay, kMaxBeatShakeDecay);
 		changed = true;
 	}
-	if (ImGui::DragFloat("手持ちの揺れの速さ (Hz)", &handheldFrequency_, kHandheldFrequencyDragSpeed, kMinHandheldFrequency, kMaxHandheldFrequency, "%.2f"))
+	if (ImGui::DragFloat(KCE::EditorWidgets::Property("手持ちの揺れの速さ (Hz)"), &handheldFrequency_, kHandheldFrequencyDragSpeed, kMinHandheldFrequency, kMaxHandheldFrequency, "%.2f"))
 	{
 		handheldFrequency_ = std::clamp(handheldFrequency_, kMinHandheldFrequency, kMaxHandheldFrequency);
 		changed = true;

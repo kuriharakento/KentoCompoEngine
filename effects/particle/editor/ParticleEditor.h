@@ -285,6 +285,7 @@ private:
 	class IModule* selectedModule_ = nullptr;
 	InspectorTarget inspectorTarget_ = InspectorTarget::Effect;
 
+	int emitterPage_ = 0;                    // エミッター詳細で選んでいる区分
 	int renameEmitterIndex_ = -1;            // リネーム中のエミッター
 	bool openRenamePopup_ = false;
 	int addEmitterTemplate_ = 0;             // エミッター追加時のテンプレート

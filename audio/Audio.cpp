@@ -1,4 +1,5 @@
 #include "Audio.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "base/PathManager.h"
 #include "base/Logger.h"
@@ -1536,9 +1537,9 @@ float Audio::ClampPitch(float pitch) const
 void Audio::DrawDebugWindow()
 {
 	// マスター設定
-	if (ImGui::CollapsingHeader("マスター", ImGuiTreeNodeFlags_DefaultOpen))
+	if (KCE::EditorWidgets::BeginSection("マスター"))
 	{
-		if (ImGui::SliderFloat("マスター音量", &masterVolume_, 0.0f, 1.0f))
+		if (ImGui::SliderFloat(KCE::EditorWidgets::Property("マスター音量"), &masterVolume_, 0.0f, 1.0f))
 		{
 			SetMasterVolume(masterVolume_);
 		}
@@ -1560,10 +1561,11 @@ void Audio::DrawDebugWindow()
 
 		ImGui::Text("Loaded: %zu | Playing: %zu | Fading: %zu",
 					soundDataMap_.size(), sourceVoiceMap_.size(), fadeList_.size());
+		KCE::EditorWidgets::EndSection();
 	}
 
 	// グループ設定
-	if (ImGui::CollapsingHeader("グループ", ImGuiTreeNodeFlags_DefaultOpen))
+	if (KCE::EditorWidgets::BeginSection("グループ"))
 	{
 		const SoundGroup groups[] = {SoundGroup::BGM, SoundGroup::SE, SoundGroup::Voice, SoundGroup::Ambient};
 
@@ -1591,13 +1593,14 @@ void Audio::DrawDebugWindow()
 			}
 			ImGui::PopID();
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
 	// リバーブ設定
-	if (ImGui::CollapsingHeader("リバーブ", ImGuiTreeNodeFlags_DefaultOpen))
+	if (KCE::EditorWidgets::BeginSection("リバーブ"))
 	{
 		bool reverb = reverbEnabled_;
-		if (ImGui::Checkbox("有効", &reverb))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &reverb))
 		{
 			SetReverbEnabled(reverb);
 		}
@@ -1624,15 +1627,16 @@ void Audio::DrawDebugWindow()
 		}
 
 		ImGui::Separator();
-		if (ImGui::SliderFloat("リバーブ量", &debugData_.reverbAmount, 0.0f, 1.0f, "%.2f"))
+		if (ImGui::SliderFloat(KCE::EditorWidgets::Property("リバーブ量"), &debugData_.reverbAmount, 0.0f, 1.0f, "%.2f"))
 		{
 			SetReverbAmount(debugData_.reverbAmount);
 		}
 		ImGui::TextWrapped("0.0 = No reverb, 1.0 = Full reverb (added to dry signal)");
+		KCE::EditorWidgets::EndSection();
 	}
 
 	// 音声リスト
-	if (ImGui::CollapsingHeader("サウンド", ImGuiTreeNodeFlags_DefaultOpen))
+	if (KCE::EditorWidgets::BeginSection("サウンド"))
 	{
 		if (soundDataMap_.empty())
 		{
@@ -1718,20 +1722,20 @@ void Audio::DrawDebugWindow()
 					}
 				}
 
-				if (ImGui::SliderFloat("音量", &debugData_.selectedVolume, 0.0f, 1.0f))
+				if (ImGui::SliderFloat(KCE::EditorWidgets::Property("音量"), &debugData_.selectedVolume, 0.0f, 1.0f))
 				{
 					SetVolume(debugData_.selectedSound, debugData_.selectedVolume);
 				}
 
-				if (ImGui::SliderFloat("速度(ピッチ連動)", &debugData_.selectedPitch, kMinSpeed, kMaxSpeed, "%.2f", ImGuiSliderFlags_Logarithmic))
+				if (ImGui::SliderFloat(KCE::EditorWidgets::Property("速度(ピッチ連動)"), &debugData_.selectedPitch, kMinSpeed, kMaxSpeed, "%.2f", ImGuiSliderFlags_Logarithmic))
 				{
 					SetSpeed(debugData_.selectedSound, debugData_.selectedPitch);
 				}
 
 				ImGui::Separator();
 				ImGui::Text("Fade");
-				ImGui::SliderFloat("フェード時間", &debugData_.fadeDuration, 0.1f, 5.0f, "%.1f s");
-				ImGui::SliderFloat("目標の音量", &debugData_.fadeTargetVolume, 0.0f, 1.0f);
+				ImGui::SliderFloat(KCE::EditorWidgets::Property("フェード時間"), &debugData_.fadeDuration, 0.1f, 5.0f, "%.1f s");
+				ImGui::SliderFloat(KCE::EditorWidgets::Property("目標の音量"), &debugData_.fadeTargetVolume, 0.0f, 1.0f);
 
 				if (ImGui::Button("フェードイン"))
 				{
@@ -1753,6 +1757,7 @@ void Audio::DrawDebugWindow()
 				}
 			}
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 }
 

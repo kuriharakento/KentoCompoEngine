@@ -1,4 +1,5 @@
 #include "TopDownCamera.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "base/Camera.h"
 #include "imgui/imgui.h"
@@ -78,15 +79,15 @@ void TopDownCamera::SetActive(bool active)
 void TopDownCamera::DrawImGui()
 {
 	Vector3 cameraPos = camera_->GetTranslate();
-	ImGui::DragFloat3("カメラ位置", &cameraPos.x, 0.1f);
+	ImGui::DragFloat3(KCE::EditorWidgets::Property("カメラ位置"), &cameraPos.x, 0.1f);
 	camera_->SetTranslate(cameraPos);
 	Vector3 cameraRotate = camera_->GetRotate();
-	ImGui::DragFloat3("カメラ回転", &cameraRotate.x, 0.1f);
+	ImGui::DragFloat3(KCE::EditorWidgets::Property("カメラ回転"), &cameraRotate.x, 0.1f);
 	camera_->SetRotate(cameraRotate);
-	ImGui::DragFloat("高さ", &height_, 0.1f);
-	ImGui::DragFloat("ピッチ", &pitch_, 0.1f);
-	ImGui::DragFloat("ヨー", &yaw_, 0.1f);
-	ImGui::DragFloat3("オフセット", &offset_.x, 0.1f);
+	ImGui::DragFloat(KCE::EditorWidgets::Property("高さ"), &height_, 0.1f);
+	ImGui::DragFloat(KCE::EditorWidgets::Property("ピッチ"), &pitch_, 0.1f);
+	ImGui::DragFloat(KCE::EditorWidgets::Property("ヨー"), &yaw_, 0.1f);
+	ImGui::DragFloat3(KCE::EditorWidgets::Property("オフセット"), &offset_.x, 0.1f);
 }
 #endif
 } // namespace KCE

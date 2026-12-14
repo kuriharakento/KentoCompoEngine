@@ -1,4 +1,5 @@
 #include "GameObjectEditor.h"
+#include "manager/editor/EditorWidgets.h"
 #include "base/PathManager.h"
 #include "engine/gameobject/base/GameObject.h"
 #include "engine/gameobject/manager/GameObjectManager.h"
@@ -680,7 +681,7 @@ void GameObjectEditor::DrawInspectorImGui()
 				if (!hasRenderer && selected_->GetObject3d())
 				{
 					const std::string currentModel = selected_->GetModelName();
-					if (ImGui::BeginCombo("モデル", currentModel.empty() ? "（なし）" : currentModel.c_str()))
+					if (ImGui::BeginCombo(KCE::EditorWidgets::Property("モデル"), currentModel.empty() ? "（なし）" : currentModel.c_str()))
 					{
 						for (const std::string& modelName : ModelManager::GetInstance()->GetLoadedModelNames())
 						{
@@ -753,13 +754,13 @@ void GameObjectEditor::DrawInspectorImGui()
 				}
 
 				Vector4 color = renderable->GetColor();
-				if (ImGui::ColorEdit4("色", &color.x))
+				if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &color.x))
 				{
 					renderable->SetColor(color);
 				}
 
 				float outlineStrength = renderable->GetOutlineStrength();
-				if (ImGui::SliderFloat("アウトライン", &outlineStrength, 0.0f, 1.0f, "%.2f"))
+				if (ImGui::SliderFloat(KCE::EditorWidgets::Property("アウトライン"), &outlineStrength, 0.0f, 1.0f, "%.2f"))
 				{
 					renderable->SetOutlineStrength(outlineStrength);
 				}
@@ -770,7 +771,7 @@ void GameObjectEditor::DrawInspectorImGui()
 
 				int renderingType = static_cast<int>(renderable->GetRenderingType());
 				const char* const kRenderingTypeLabels[] = { "Deferred", "Forward" };
-				if (ImGui::Combo("描画方式", &renderingType, kRenderingTypeLabels, IM_ARRAYSIZE(kRenderingTypeLabels)))
+				if (ImGui::Combo(KCE::EditorWidgets::Property("描画方式"), &renderingType, kRenderingTypeLabels, IM_ARRAYSIZE(kRenderingTypeLabels)))
 				{
 					renderable->SetRenderingType(static_cast<RenderingType>(renderingType));
 				}
@@ -796,7 +797,7 @@ void GameObjectEditor::DrawInspectorImGui()
 			{
 				InspectorSection("レンダラー");
 				// レンダラーが無い物（古いデータなど）は、本体のモデルで描かれている
-				if (ImGui::BeginCombo("種類", currentRenderer.empty() ? "（本体のモデル）" : currentRenderer.c_str()))
+				if (ImGui::BeginCombo(KCE::EditorWidgets::Property("種類"), currentRenderer.empty() ? "（本体のモデル）" : currentRenderer.c_str()))
 				{
 					std::string nextRenderer = currentRenderer;
 					bool changed = false;
@@ -895,7 +896,7 @@ void GameObjectEditor::DrawInspectorImGui()
 		{
 			ImGui::Spacing();
 			ImGui::PushItemWidth(200.0f);
-			if (ImGui::InputText("JSONファイル名", fileNameBuf_, sizeof(fileNameBuf_)))
+			if (ImGui::InputText(KCE::EditorWidgets::Property("JSONファイル名"), fileNameBuf_, sizeof(fileNameBuf_)))
 			{
 				// 入力時にもファイル一覧をリフレッシュ
 			}
@@ -935,7 +936,7 @@ void GameObjectEditor::DrawInspectorImGui()
 		InspectorSection("プレハブ");
 		{
 			ImGui::PushItemWidth(200.0f);
-			ImGui::InputText("プレハブファイル名", prefabFileNameBuf_, sizeof(prefabFileNameBuf_));
+			ImGui::InputText(KCE::EditorWidgets::Property("プレハブファイル名"), prefabFileNameBuf_, sizeof(prefabFileNameBuf_));
 			ImGui::PopItemWidth();
 			// 子を選んでいても、親ごと保存する（子だけを保存して、親が消えるのを防ぐ）
 			GameObject* prefabRoot = GetRoot(selected_);
@@ -970,7 +971,7 @@ void GameObjectEditor::DrawInspectorImGui()
 			if (!prefabFiles_.empty())
 			{
 				ImGui::PushItemWidth(200.0f);
-				if (ImGui::BeginCombo("プレハブ元", prefabFiles_[selectedPrefabIndex_].c_str()))
+				if (ImGui::BeginCombo(KCE::EditorWidgets::Property("プレハブ元"), prefabFiles_[selectedPrefabIndex_].c_str()))
 				{
 					for (int index = 0; index < static_cast<int>(prefabFiles_.size()); ++index)
 					{

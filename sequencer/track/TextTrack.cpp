@@ -1,4 +1,5 @@
 #include "sequencer/track/TextTrack.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -159,7 +160,7 @@ bool TextTrack::TextChannel::DrawKeyValueEditor(size_t index)
 	TextEntry& entry = (*entries_)[index];
 	bool changed = false;
 
-	if (ImGui::DragFloat("表示時間", &entry.duration, kDragSpeed, kMinDuration, kMaxDuration, "%.2f s"))
+	if (ImGui::DragFloat(KCE::EditorWidgets::Property("表示時間"), &entry.duration, kDragSpeed, kMinDuration, kMaxDuration, "%.2f s"))
 	{
 		changed = true;
 	}
@@ -168,7 +169,7 @@ bool TextTrack::TextChannel::DrawKeyValueEditor(size_t index)
 	{
 		char speakerBuffer[kSpeakerBufferSize];
 		std::snprintf(speakerBuffer, sizeof(speakerBuffer), "%s", entry.speaker.c_str());
-		if (ImGui::InputText("話者", speakerBuffer, sizeof(speakerBuffer)))
+		if (ImGui::InputText(KCE::EditorWidgets::Property("話者"), speakerBuffer, sizeof(speakerBuffer)))
 		{
 			entry.speaker = speakerBuffer;
 			changed = true;
@@ -189,14 +190,14 @@ bool TextTrack::DrawInspector()
 {
 	bool changed = false;
 	int kind = static_cast<int>(kind_);
-	if (ImGui::Combo("文字の種類", &kind, "歌詞\0会話\0"))
+	if (ImGui::Combo(KCE::EditorWidgets::Property("文字の種類"), &kind, "歌詞\0会話\0"))
 	{
 		kind_ = static_cast<TextTrackKind>(kind);
 		changed = true;
 	}
 	if (kind_ == TextTrackKind::Dialogue)
 	{
-		if (ImGui::DragFloat("1秒あたりの文字数", &charsPerSecond_, 0.5f, kMinCharsPerSecond, kMaxCharsPerSecond, "%.1f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("1秒あたりの文字数"), &charsPerSecond_, 0.5f, kMinCharsPerSecond, kMaxCharsPerSecond, "%.1f"))
 		{
 			changed = true;
 		}

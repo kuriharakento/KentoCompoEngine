@@ -1,4 +1,5 @@
 #include "sequencer/track/LightTrack.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <cmath>
 
@@ -279,7 +280,7 @@ bool LightTrack::Deserialize(const nlohmann::json& json)
 bool LightTrack::DrawInspector()
 {
 	int kind = static_cast<int>(kind_);
-	if (ImGui::Combo("ライトの種類", &kind, "スポット\0ポイント\0平行光源\0"))
+	if (ImGui::Combo(KCE::EditorWidgets::Property("ライトの種類"), &kind, "スポット\0ポイント\0平行光源\0"))
 	{
 		kind_ = static_cast<LightTrackKind>(kind);
 		return true;

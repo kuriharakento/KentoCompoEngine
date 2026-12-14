@@ -1,4 +1,5 @@
 #include "graphics/atmosphere/FogRenderer.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "DirectXTex/d3dx12.h"
 #include "base/Camera.h"
@@ -208,15 +209,15 @@ void FogRenderer::RegisterDebugUI()
 
 void FogRenderer::DrawImGui()
 {
-	ImGui::Checkbox("有効", &settings_.enabled);
-	ImGui::ColorEdit3("色", &settings_.color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
-	ImGui::DragFloat("濃さ", &settings_.density, 0.001f, 0.0f, 1.0f, "%.4f");
+	ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &settings_.enabled);
+	ImGui::ColorEdit3(KCE::EditorWidgets::Property("色"), &settings_.color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
+	ImGui::DragFloat(KCE::EditorWidgets::Property("濃さ"), &settings_.density, 0.001f, 0.0f, 1.0f, "%.4f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("距離あたりの濃さ。大きいほど近くで霞む"); }
-	ImGui::DragFloat("基準の高さ", &settings_.baseHeight, 0.1f, -100.0f, 100.0f, "%.2f");
-	ImGui::DragFloat("高さでの減衰", &settings_.heightFalloff, 0.005f, 0.0f, 5.0f, "%.3f");
+	ImGui::DragFloat(KCE::EditorWidgets::Property("基準の高さ"), &settings_.baseHeight, 0.1f, -100.0f, 100.0f, "%.2f");
+	ImGui::DragFloat(KCE::EditorWidgets::Property("高さでの減衰"), &settings_.heightFalloff, 0.005f, 0.0f, 5.0f, "%.3f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("基準の高さより上で薄くなる速さ。0 で高さに関係なく一様"); }
-	ImGui::SliderFloat("最大の不透明度", &settings_.maxOpacity, 0.0f, 1.0f, "%.2f");
-	ImGui::SliderFloat("空への掛かり具合", &settings_.skyAmount, 0.0f, 1.0f, "%.2f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("最大の不透明度"), &settings_.maxOpacity, 0.0f, 1.0f, "%.2f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("空への掛かり具合"), &settings_.skyAmount, 0.0f, 1.0f, "%.2f");
 	if (ImGui::Button("リセット"))
 	{
 		const bool enabled = settings_.enabled;

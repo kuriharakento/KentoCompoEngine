@@ -1,4 +1,5 @@
 #include "GaugeComponent.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -317,17 +318,17 @@ void GaugeComponent::DrawImGui()
 	// 反映は Prepare が、読み込み済みのときだけ行う
 	DrawTextureCombo("前景の画像", foreTexture_);
 	DrawTextureCombo("背景の画像", backTexture_, true);
-	ImGui::ColorEdit4("前景の色", &tint_.x);
+	ImGui::ColorEdit4(KCE::EditorWidgets::Property("前景の色"), &tint_.x);
 	if (ImGui::IsItemHovered())
 	{
 		ImGui::SetTooltip("前景の基準の色。色の段階の色に掛ける。段階が無いときは、この色のまま");
 	}
-	ImGui::ColorEdit4("背景の色", &backTint_.x);
+	ImGui::ColorEdit4(KCE::EditorWidgets::Property("背景の色"), &backTint_.x);
 	if (ImGui::IsItemHovered())
 	{
 		ImGui::SetTooltip("背景の色。前景とは別に決められる");
 	}
-	ImGui::SliderFloat("割合", &ratio_, 0.0f, 1.0f);
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("割合"), &ratio_, 0.0f, 1.0f);
 	if (ImGui::IsItemHovered())
 	{
 		ImGui::SetTooltip("目標の割合。見た目は followSpeed でなめらかに追いかける");

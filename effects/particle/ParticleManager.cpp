@@ -1,4 +1,5 @@
 #include "ParticleManager.h"
+#include "manager/editor/EditorWidgets.h"
 #include "graphics/2d/Sprite.h"
 #include <cassert>
 #include "ParticleEffect.h"
@@ -333,7 +334,7 @@ void ParticleManager::DrawImGui()
 
 
 	// エフェクトごとの詳細
-	if (ImGui::CollapsingHeader("Effects", ImGuiTreeNodeFlags_DefaultOpen))
+	if (KCE::EditorWidgets::BeginSection("Effects"))
 	{
 		for (size_t effectIdx = 0; effectIdx < effects_.size(); ++effectIdx)
 		{
@@ -372,10 +373,11 @@ void ParticleManager::DrawImGui()
 
 			ImGui::PopID();
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
 	// 直接追加されたエミッター
-	if (!emitters_.empty() && ImGui::CollapsingHeader("Standalone Emitters", ImGuiTreeNodeFlags_DefaultOpen))
+	if (!emitters_.empty() && KCE::EditorWidgets::BeginSection("Standalone Emitters"))
 	{
 		for (size_t i = 0; i < emitters_.size(); ++i)
 		{
@@ -404,6 +406,7 @@ void ParticleManager::DrawImGui()
 
 			ImGui::PopID();
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
 #endif

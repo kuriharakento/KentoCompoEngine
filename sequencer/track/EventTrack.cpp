@@ -1,4 +1,5 @@
 #include "sequencer/track/EventTrack.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -90,7 +91,7 @@ bool EventTrack::EventChannel::DrawKeyValueEditor(size_t index)
 
 	char nameBuffer[128];
 	std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", event.name.c_str());
-	if (ImGui::InputText("イベント名", nameBuffer, sizeof(nameBuffer)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("イベント名"), nameBuffer, sizeof(nameBuffer)))
 	{
 		event.name = nameBuffer;
 		changed = true;
@@ -100,7 +101,7 @@ bool EventTrack::EventChannel::DrawKeyValueEditor(size_t index)
 		ImGui::SetTooltip("ゲーム側のコールバックに渡される名前");
 	}
 
-	if (ImGui::Checkbox("スキップ時も呼ぶ", &event.fireOnSkip))
+	if (ImGui::Checkbox(KCE::EditorWidgets::Property("スキップ時も呼ぶ"), &event.fireOnSkip))
 	{
 		changed = true;
 	}

@@ -1,4 +1,5 @@
 #include "level/SpriteElement.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -163,7 +164,7 @@ void SpriteElement::DrawInspector(const SelectionItem& selected)
 
 	// 画像。読み込み済みの 2D 画像から選ぶ。カーソルを置くとプレビューが出る
 	const auto textures = TextureManager::GetInstance()->GetLoadedTextures();
-	if (ImGui::BeginCombo("画像", texturePath_.c_str()))
+	if (ImGui::BeginCombo(KCE::EditorWidgets::Property("画像"), texturePath_.c_str()))
 	{
 		for (const auto& texture : textures)
 		{
@@ -194,21 +195,21 @@ void SpriteElement::DrawInspector(const SelectionItem& selected)
 	}
 
 	Vector2 position = sprite_->GetPosition();
-	if (ImGui::DragFloat2("位置", &position.x, 1.0f)) { sprite_->SetPosition(position); }
+	if (ImGui::DragFloat2(KCE::EditorWidgets::Property("位置"), &position.x, 1.0f)) { sprite_->SetPosition(position); }
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("1920x1080 の画面での位置（アンカーの点）"); }
 	Vector2 size = sprite_->GetSize();
-	if (ImGui::DragFloat2("大きさ", &size.x, 1.0f, 1.0f, 8192.0f)) { sprite_->SetSize(size); }
+	if (ImGui::DragFloat2(KCE::EditorWidgets::Property("大きさ"), &size.x, 1.0f, 1.0f, 8192.0f)) { sprite_->SetSize(size); }
 	float rotationDeg = sprite_->GetRotation() * kRadToDeg;
-	if (ImGui::DragFloat("回転(度)", &rotationDeg, 0.5f)) { sprite_->SetRotation(rotationDeg / kRadToDeg); }
+	if (ImGui::DragFloat(KCE::EditorWidgets::Property("回転(度)"), &rotationDeg, 0.5f)) { sprite_->SetRotation(rotationDeg / kRadToDeg); }
 	Vector2 anchor = sprite_->GetAnchorPoint();
-	if (ImGui::DragFloat2("アンカー", &anchor.x, 0.01f, 0.0f, 1.0f)) { sprite_->SetAnchorPoint(anchor); }
+	if (ImGui::DragFloat2(KCE::EditorWidgets::Property("アンカー"), &anchor.x, 0.01f, 0.0f, 1.0f)) { sprite_->SetAnchorPoint(anchor); }
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("位置の基準になる点。0,0 が左上、0.5,0.5 が中心"); }
 	Vector4 color = sprite_->GetColor();
-	if (ImGui::ColorEdit4("色", &color.x)) { sprite_->SetColor(color); }
+	if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &color.x)) { sprite_->SetColor(color); }
 	bool flipX = sprite_->GetFlipX();
-	if (ImGui::Checkbox("左右反転", &flipX)) { sprite_->SetFlipX(flipX); }
+	if (ImGui::Checkbox(KCE::EditorWidgets::Property("左右反転"), &flipX)) { sprite_->SetFlipX(flipX); }
 	int order = order_;
-	if (ImGui::DragInt("描く順", &order, 0.2f))
+	if (ImGui::DragInt(KCE::EditorWidgets::Property("描く順"), &order, 0.2f))
 	{
 		order_ = order;
 		if (layer_) { layer_->SetOrder(sprite_.get(), order_); }

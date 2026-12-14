@@ -1,4 +1,5 @@
 #include "ParticleEditor.h"
+#include "manager/editor/EditorWidgets.h"
 #include "effects/particle/ParticleEffect.h"
 #include "effects/particle/ParticleEmitter.h"
 #include "effects/particle/ParticleManager.h"
@@ -1429,7 +1430,7 @@ void ParticleEditor::DrawInspector()
 		for (size_t i = 0; i < emitter->GetModuleCount(); ++i)
 		{
 			if (emitter->GetModule(i) != module) continue;
-			if (ImGui::Checkbox("Enabled##ModuleEnabled", &enabled)) emitter->SetModuleEnabled(i, enabled);
+			if (ImGui::Checkbox(KCE::EditorWidgets::Property("Enabled##ModuleEnabled"), &enabled)) emitter->SetModuleEnabled(i, enabled);
 			break;
 		}
 		ImGui::Separator();
@@ -1483,14 +1484,14 @@ void ParticleEditor::DrawEffectPanel()
 
 	// エフェクト名
 	ImGui::SetNextItemWidth(-80.0f);
-	if (ImGui::InputText("Name", effectNameBuffer_, sizeof(effectNameBuffer_)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("Name"), effectNameBuffer_, sizeof(effectNameBuffer_)))
 	{
 		currentEffect_->SetName(effectNameBuffer_);
 	}
 
 	// 位置（Move中は軌道の中心を編集する）
 	Vector3 pos = enablePreviewTarget_ ? previewRestPosition_ : currentEffect_->GetPosition();
-	if (ImGui::DragFloat3("Position", &pos.x, 0.1f))
+	if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Position"), &pos.x, 0.1f))
 	{
 		if (enablePreviewTarget_) previewRestPosition_ = pos;
 		else currentEffect_->SetPosition(pos);
@@ -1499,15 +1500,15 @@ void ParticleEditor::DrawEffectPanel()
 	//===== 移動プレビュー =====//
 	ImGui::SeparatorText("Move Preview");
 	bool moving = enablePreviewTarget_;
-	if (ImGui::Checkbox("Move Effect", &moving))
+	if (ImGui::Checkbox(KCE::EditorWidgets::Property("Move Effect"), &moving))
 	{
 		if (moving) previewRestPosition_ = currentEffect_->GetPosition();
 		else currentEffect_->SetPosition(previewRestPosition_);
 		enablePreviewTarget_ = moving;
 	}
 	ImGui::SetItemTooltip("エフェクトを円軌道で動かしてプレビューする（トレイル・Spawn Only When Moving・追従の確認用）");
-	ImGui::DragFloat("Speed (rad/s)", &previewTargetSpeed_, 0.05f, 0.1f, 10.0f, "%.2f");
-	ImGui::DragFloat("Radius", &previewTargetRadius_, 0.1f, 0.5f, 20.0f, "%.1f");
+	ImGui::DragFloat(KCE::EditorWidgets::Property("Speed (rad/s)"), &previewTargetSpeed_, 0.05f, 0.1f, 10.0f, "%.2f");
+	ImGui::DragFloat(KCE::EditorWidgets::Property("Radius"), &previewTargetRadius_, 0.1f, 0.5f, 20.0f, "%.1f");
 	if (enablePreviewTarget_)
 	{
 		ImGui::TextDisabled("Current: (%.2f, %.2f, %.2f)", previewTargetPos_.x, previewTargetPos_.y, previewTargetPos_.z);
@@ -1516,7 +1517,7 @@ void ParticleEditor::DrawEffectPanel()
 
 	int deltaType = static_cast<int>(currentEffect_->GetDeltaTimeType());
 	const char* deltaTypeNames[] = { "DeltaTime", "RealDeltaTime" };
-	if (ImGui::Combo("Time", &deltaType, deltaTypeNames, 2))
+	if (ImGui::Combo(KCE::EditorWidgets::Property("Time"), &deltaType, deltaTypeNames, 2))
 	{
 		currentEffect_->SetDeltaTimeType(static_cast<DeltaTimeType>(deltaType));
 	}
@@ -1551,12 +1552,33 @@ void ParticleEditor::DrawEmitterPanel()
 	auto* emitter = GetSelectedEmitter();
 	if (!emitter) return;
 
+	//===== 左に区分の一覧、右に選んだ区分の中身 =====//
+	static constexpr const char* kPages[] = { "Basic", "Lifecycle", "Spawn Conditions", "Scalability", "Light",
+		"Follow / GPU Events", "Emitter Parameters", "Dynamic Inputs" };
+	float listWidth = 0.0f;
+	for (const char* page : kPages)
+	{
+		listWidth = (std::max)(listWidth, ImGui::CalcTextSize(page).x);
+	}
+	listWidth += ImGui::GetStyle().WindowPadding.x * 2.0f;
+	ImGui::BeginChild("##EmitterPages", ImVec2(listWidth, 0.0f), ImGuiChildFlags_Borders);
+	for (int i = 0; i < IM_ARRAYSIZE(kPages); ++i)
+	{
+		if (ImGui::Selectable(kPages[i], emitterPage_ == i))
+		{
+			emitterPage_ = i;
+		}
+	}
+	ImGui::EndChild();
+	ImGui::SameLine();
+	ImGui::BeginChild("##EmitterPage", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+
 	//===== 基本設定 =====//
-	if (ImGui::CollapsingHeader("Basic", ImGuiTreeNodeFlags_DefaultOpen))
+	if (emitterPage_ == 0)
 	{
 		char nameBuffer[256] = {};
 		strncpy_s(nameBuffer, emitter->GetName().c_str(), _TRUNCATE);
-		if (ImGui::InputText("Name", nameBuffer, sizeof(nameBuffer), ImGuiInputTextFlags_EnterReturnsTrue) && nameBuffer[0] != '\0')
+		if (ImGui::InputText(KCE::EditorWidgets::Property("Name"), nameBuffer, sizeof(nameBuffer), ImGuiInputTextFlags_EnterReturnsTrue) && nameBuffer[0] != '\0')
 		{
 			emitter->SetName(nameBuffer);
 			MarkDirty();
@@ -1564,20 +1586,20 @@ void ParticleEditor::DrawEmitterPanel()
 		ImGui::SetItemTooltip("Enterで確定");
 
 		Vector3 pos = emitter->GetPosition();
-		if (ImGui::DragFloat3("Position", &pos.x, 0.1f))
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Position"), &pos.x, 0.1f))
 		{
 			emitter->SetPosition(pos);
 		}
 
 		int maxP = static_cast<int>(emitter->GetMaxParticles());
-		if (ImGui::InputInt("Max Particles", &maxP, 100, 1000))
+		if (ImGui::InputInt(KCE::EditorWidgets::Property("Max Particles"), &maxP, 100, 1000))
 		{
 			emitter->SetMaxParticles(static_cast<uint32_t>((std::clamp)(maxP, 1, 1000000)));
 		}
 
 		int mode = static_cast<int>(emitter->GetSimulationMode());
 		const char* modes[] = { "CPU", "GPU" };
-		if (ImGui::Combo("Simulation Mode", &mode, modes, IM_ARRAYSIZE(modes)))
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Simulation Mode"), &mode, modes, IM_ARRAYSIZE(modes)))
 		{
 			emitter->SetSimulationMode(static_cast<SimulationMode>(mode));
 		}
@@ -1604,17 +1626,17 @@ void ParticleEditor::DrawEmitterPanel()
 
 		const char* spaces[] = { "World", "Local" };
 		int space = static_cast<int>(emitter->GetSimulationSpace());
-		if (ImGui::Combo("Simulation Space", &space, spaces, 2))
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Simulation Space"), &space, spaces, 2))
 		{
 			emitter->SetSimulationSpace(static_cast<SimulationSpace>(space));
 		}
 	}
 
 	//===== ライフサイクル =====//
-	if (ImGui::CollapsingHeader("Lifecycle", ImGuiTreeNodeFlags_DefaultOpen))
+	if (emitterPage_ == 1)
 	{
 		float duration = emitter->GetDuration();
-		if (ImGui::DragFloat("Duration", &duration, 0.1f, 0.0f, 100.0f))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Duration"), &duration, 0.1f, 0.0f, 100.0f))
 		{
 			emitter->SetDuration(duration);
 			// エディタ用: 設定変更時に停止中なら再開
@@ -1623,7 +1645,7 @@ void ParticleEditor::DrawEmitterPanel()
 		ImGui::SetItemTooltip("Emitter lifetime in seconds (0 = infinite)");
 
 		float startDelay = emitter->GetStartDelay();
-		if (ImGui::DragFloat("Start Delay", &startDelay, 0.1f, 0.0f, 10.0f))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Start Delay"), &startDelay, 0.1f, 0.0f, 10.0f))
 		{
 			emitter->SetStartDelay(startDelay);
 		}
@@ -1631,7 +1653,7 @@ void ParticleEditor::DrawEmitterPanel()
 
 		const char* loopBehaviors[] = { "Once", "Infinite", "Multiple" };
 		int loopBehavior = static_cast<int>(emitter->GetLoopBehavior());
-		if (ImGui::Combo("Loop Behavior", &loopBehavior, loopBehaviors, 3))
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Loop Behavior"), &loopBehavior, loopBehaviors, 3))
 		{
 			emitter->SetLoopBehavior(static_cast<LoopBehavior>(loopBehavior));
 			if (!emitter->IsEmitting()) emitter->Reset();
@@ -1641,7 +1663,7 @@ void ParticleEditor::DrawEmitterPanel()
 		if (emitter->GetLoopBehavior() == LoopBehavior::Multiple)
 		{
 			int loopCount = emitter->GetLoopCount();
-			if (ImGui::InputInt("Loop Count", &loopCount))
+			if (ImGui::InputInt(KCE::EditorWidgets::Property("Loop Count"), &loopCount))
 			{
 				emitter->SetLoopCount((std::max)(1, loopCount));
 				if (!emitter->IsEmitting()) emitter->Reset();
@@ -1650,7 +1672,7 @@ void ParticleEditor::DrawEmitterPanel()
 
 		const char* inactiveResponses[] = { "Complete", "Kill" };
 		int inactiveResponse = static_cast<int>(emitter->GetInactiveResponse());
-		if (ImGui::Combo("When Inactive", &inactiveResponse, inactiveResponses, 2))
+		if (ImGui::Combo(KCE::EditorWidgets::Property("When Inactive"), &inactiveResponse, inactiveResponses, 2))
 		{
 			emitter->SetInactiveResponse(static_cast<InactiveResponse>(inactiveResponse));
 		}
@@ -1674,10 +1696,10 @@ void ParticleEditor::DrawEmitterPanel()
 	}
 
 	//===== 生成条件 =====//
-	if (ImGui::CollapsingHeader("Spawn Conditions"))
+	if (emitterPage_ == 2)
 	{
 		bool spawnOnlyWhenMoving = emitter->GetSpawnOnlyWhenMoving();
-		if (ImGui::Checkbox("Spawn Only When Moving", &spawnOnlyWhenMoving))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Spawn Only When Moving"), &spawnOnlyWhenMoving))
 		{
 			emitter->SetSpawnOnlyWhenMoving(spawnOnlyWhenMoving);
 		}
@@ -1685,7 +1707,7 @@ void ParticleEditor::DrawEmitterPanel()
 		if (spawnOnlyWhenMoving)
 		{
 			float minDist = emitter->GetMinMoveDistance();
-			if (ImGui::DragFloat("Min Move Distance", &minDist, 0.01f, 0.001f, 1.0f))
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Move Distance"), &minDist, 0.01f, 0.001f, 1.0f))
 			{
 				emitter->SetMinMoveDistance(minDist);
 			}
@@ -1694,16 +1716,16 @@ void ParticleEditor::DrawEmitterPanel()
 	}
 
 	//===== スケーラビリティ =====//
-	if (ImGui::CollapsingHeader("Scalability"))
+	if (emitterPage_ == 3)
 	{
 		float cullDistance = emitter->GetCullDistance();
-		if (ImGui::DragFloat("Cull Distance", &cullDistance, 0.5f, 0.0f, 10000.0f, "%.1f m"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Cull Distance"), &cullDistance, 0.5f, 0.0f, 10000.0f, "%.1f m"))
 		{
 			emitter->SetCullDistance(cullDistance);
 		}
 		ImGui::SetItemTooltip("エミッター位置がカメラからこの距離より遠いとスポーンしない。0で無制限。既存の粒子は寿命まで残る");
 		float spawnScale = emitter->GetSpawnScale();
-		if (ImGui::SliderFloat("Spawn Scale", &spawnScale, 0.0f, 1.0f))
+		if (ImGui::SliderFloat(KCE::EditorWidgets::Property("Spawn Scale"), &spawnScale, 0.0f, 1.0f))
 		{
 			emitter->SetSpawnScale(spawnScale);
 		}
@@ -1711,20 +1733,20 @@ void ParticleEditor::DrawEmitterPanel()
 	}
 
 	//===== ライト出力 =====//
-	if (ImGui::CollapsingHeader("Light"))
+	if (emitterPage_ == 4)
 	{
 		EmitterLightSettings light = emitter->GetLightSettings();
-		bool changed = ImGui::Checkbox("Enabled##EmitterLight", &light.enabled);
+		bool changed = ImGui::Checkbox(KCE::EditorWidgets::Property("Enabled##EmitterLight"), &light.enabled);
 		ImGui::SetItemTooltip("粒子が生きている間、ポイントライトを1灯足す。ディファードのポイントライトは同時に32灯まで。超えたらカメラに届きにくいものから外れる。エディタのプレビューでは点かない（ゲーム中の再生で確認する）");
-		changed |= ImGui::ColorEdit3("Color##EmitterLight", &light.color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
-		changed |= ImGui::DragFloat("Intensity##EmitterLight", &light.intensity, 0.05f, 0.0f, 100.0f);
-		changed |= ImGui::DragFloat("Radius##EmitterLight", &light.radius, 0.1f, 0.01f, 1000.0f);
-		changed |= ImGui::DragFloat("Decay##EmitterLight", &light.decay, 0.05f, 0.0f, 16.0f);
-		changed |= ImGui::DragFloat3("Offset##EmitterLight", &light.offset.x, 0.05f);
-		changed |= ImGui::Checkbox("Follow Particle Centroid", &light.followParticleCentroid);
+		changed |= ImGui::ColorEdit3(KCE::EditorWidgets::Property("Color##EmitterLight"), &light.color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
+		changed |= ImGui::DragFloat(KCE::EditorWidgets::Property("Intensity##EmitterLight"), &light.intensity, 0.05f, 0.0f, 100.0f);
+		changed |= ImGui::DragFloat(KCE::EditorWidgets::Property("Radius##EmitterLight"), &light.radius, 0.1f, 0.01f, 1000.0f);
+		changed |= ImGui::DragFloat(KCE::EditorWidgets::Property("Decay##EmitterLight"), &light.decay, 0.05f, 0.0f, 16.0f);
+		changed |= ImGui::DragFloat3(KCE::EditorWidgets::Property("Offset##EmitterLight"), &light.offset.x, 0.05f);
+		changed |= ImGui::Checkbox(KCE::EditorWidgets::Property("Follow Particle Centroid"), &light.followParticleCentroid);
 		ImGui::SetItemTooltip("生きている粒子の重心に置く。CPUシミュレーションのみ。粒子数ぶん毎フレーム回る");
 		int fullCount = static_cast<int>(light.fullCount);
-		if (ImGui::DragInt("Full Count", &fullCount, 1.0f, 0, 100000))
+		if (ImGui::DragInt(KCE::EditorWidgets::Property("Full Count"), &fullCount, 1.0f, 0, 100000))
 		{
 			light.fullCount = static_cast<uint32_t>((std::max)(fullCount, 0));
 			changed = true;
@@ -1734,10 +1756,10 @@ void ParticleEditor::DrawEmitterPanel()
 	}
 
 	//===== 追従・GPUイベント =====//
-	if (ImGui::CollapsingHeader("Follow / GPU Events"))
+	if (emitterPage_ == 5)
 	{
 		Vector3 offset = emitter->GetFollowOffset();
-		if (ImGui::DragFloat3("Follow Offset", &offset.x, 0.1f))
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Follow Offset"), &offset.x, 0.1f))
 		{
 			emitter->SetFollowOffset(offset);
 		}
@@ -1760,7 +1782,7 @@ void ParticleEditor::DrawEmitterPanel()
 		{
 			if (emitterIndices[i] == emitter->GetFollowEmitterIndex()) { currentSelection = static_cast<int>(i); break; }
 		}
-		if (ImGui::Combo("Follow Emitter", &currentSelection, emitterNames.data(), static_cast<int>(emitterNames.size())))
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Follow Emitter"), &currentSelection, emitterNames.data(), static_cast<int>(emitterNames.size())))
 		{
 			emitter->SetFollowEmitterIndex(emitterIndices[currentSelection]);
 		}
@@ -1782,7 +1804,7 @@ void ParticleEditor::DrawEmitterPanel()
 		{
 			if (eventSourceIndices[i] == emitter->GetGPUEventSourceEmitterIndex()) eventSourceSelection = static_cast<int>(i);
 		}
-		if (ImGui::Combo("Event Source", &eventSourceSelection, eventSourceNames.data(), static_cast<int>(eventSourceNames.size())))
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Event Source"), &eventSourceSelection, eventSourceNames.data(), static_cast<int>(eventSourceNames.size())))
 		{
 			emitter->SetGPUEventSourceEmitterIndex(eventSourceIndices[eventSourceSelection]);
 		}
@@ -1792,28 +1814,29 @@ void ParticleEditor::DrawEmitterPanel()
 			const char* triggers[] = { "On Spawn", "On Death" };
 			int trigger = static_cast<int>(emitter->GetGPUEventTrigger());
 			if (trigger < 0 || trigger > 1) trigger = 1;
-			if (ImGui::Combo("Event Trigger", &trigger, triggers, 2)) emitter->SetGPUEventTrigger(static_cast<uint32_t>(trigger));
+			if (ImGui::Combo(KCE::EditorWidgets::Property("Event Trigger"), &trigger, triggers, 2)) emitter->SetGPUEventTrigger(static_cast<uint32_t>(trigger));
 			ImGui::TextDisabled("Collision GPU events are unavailable until a GPU collision producer is enabled.");
 			float probability = emitter->GetGPUEventProbability();
-			if (ImGui::SliderFloat("Probability", &probability, 0.0f, 1.0f)) emitter->SetGPUEventProbability(probability);
+			if (ImGui::SliderFloat(KCE::EditorWidgets::Property("Probability"), &probability, 0.0f, 1.0f)) emitter->SetGPUEventProbability(probability);
 			bool inheritVelocity = emitter->GetGPUEventInheritVelocity();
 			float velocityScale = emitter->GetGPUEventVelocityScale();
-			if (ImGui::Checkbox("Inherit Velocity", &inheritVelocity) ||
-				(inheritVelocity && ImGui::DragFloat("Velocity Scale", &velocityScale, 0.05f)))
+			if (ImGui::Checkbox(KCE::EditorWidgets::Property("Inherit Velocity"), &inheritVelocity) ||
+				(inheritVelocity && ImGui::DragFloat(KCE::EditorWidgets::Property("Velocity Scale"), &velocityScale, 0.05f)))
 			{
 				emitter->SetGPUEventVelocityInheritance(inheritVelocity, velocityScale);
 			}
 			bool inheritColor = emitter->GetGPUEventInheritColor();
-			if (ImGui::Checkbox("Inherit Color", &inheritColor)) emitter->SetGPUEventInheritColor(inheritColor);
+			if (ImGui::Checkbox(KCE::EditorWidgets::Property("Inherit Color"), &inheritColor)) emitter->SetGPUEventInheritColor(inheritColor);
 		}
 	}
 
 	DrawEmitterParameterPanel(emitter);
+	ImGui::EndChild();
 }
 
 void ParticleEditor::DrawEmitterParameterPanel(ParticleEmitter* emitter)
 {
-	if (ImGui::CollapsingHeader("Emitter Parameters"))
+	if (emitterPage_ == 6)
 	{
 		auto& values = emitter->GetParameterStore().GetValues();
 		std::string removeName;
@@ -1844,7 +1867,7 @@ void ParticleEditor::DrawEmitterParameterPanel(ParticleEmitter* emitter)
 		ImGui::SameLine(); if (ImGui::Button("Vector3") && canAdd) emitter->GetParameterStore().Set(newParameterNameBuffer_, Vector3{});
 		ImGui::SameLine(); if (ImGui::Button("Color") && canAdd) emitter->GetParameterStore().Set(newParameterNameBuffer_, Vector4{ 1, 1, 1, 1 });
 	}
-	if (ImGui::CollapsingHeader("Dynamic Inputs"))
+	if (emitterPage_ == 7)
 	{
 		std::string removeModule, removeParameter;
 		for (const auto& stored : emitter->GetDynamicBindings())
@@ -1854,7 +1877,7 @@ void ParticleEditor::DrawEmitterParameterPanel(ParticleEmitter* emitter)
 			ImGui::SeparatorText((binding.moduleId + "." + binding.parameterId).c_str());
 			const char* modes[] = { "Constant", "Random Range", "Curve", "Emitter Parameter" };
 			int mode = static_cast<int>(binding.mode);
-			bool changed = ImGui::Combo("Mode", &mode, modes, IM_ARRAYSIZE(modes));
+			bool changed = ImGui::Combo(KCE::EditorWidgets::Property("Mode"), &mode, modes, IM_ARRAYSIZE(modes));
 			binding.mode = static_cast<DynamicBindingMode>(mode);
 			if (binding.mode == DynamicBindingMode::EmitterParameter)
 			{
@@ -1863,7 +1886,7 @@ void ParticleEditor::DrawEmitterParameterPanel(ParticleEmitter* emitter)
 					if (parameterValue.index() == binding.fallback.index()) candidates.push_back(name);
 				std::sort(candidates.begin(), candidates.end());
 				const char* preview = binding.emitterParameter.empty() ? "(Select Parameter)" : binding.emitterParameter.c_str();
-				if (ImGui::BeginCombo("Parameter", preview))
+				if (ImGui::BeginCombo(KCE::EditorWidgets::Property("Parameter"), preview))
 				{
 					for (const auto& candidate : candidates) if (ImGui::Selectable(candidate.c_str(), candidate == binding.emitterParameter)) { binding.emitterParameter = candidate; changed = true; }
 					ImGui::EndCombo();
@@ -1876,9 +1899,9 @@ void ParticleEditor::DrawEmitterParameterPanel(ParticleEmitter* emitter)
 					using T = std::decay_t<decltype(minimum)>;
 					if (auto* maximum = std::get_if<T>(&binding.maximum))
 					{
-						if constexpr (std::is_same_v<T, float>) { changed |= ImGui::DragFloat("Minimum", &minimum, 0.01f); changed |= ImGui::DragFloat("Maximum", maximum, 0.01f); }
-						else if constexpr (std::is_same_v<T, Vector3>) { changed |= ImGui::DragFloat3("Minimum", &minimum.x, 0.01f); changed |= ImGui::DragFloat3("Maximum", &maximum->x, 0.01f); }
-						else if constexpr (std::is_same_v<T, Vector4>) { changed |= ImGui::DragFloat4("Minimum", &minimum.x, 0.01f); changed |= ImGui::DragFloat4("Maximum", &maximum->x, 0.01f); }
+						if constexpr (std::is_same_v<T, float>) { changed |= ImGui::DragFloat(KCE::EditorWidgets::Property("Minimum"), &minimum, 0.01f); changed |= ImGui::DragFloat(KCE::EditorWidgets::Property("Maximum"), maximum, 0.01f); }
+						else if constexpr (std::is_same_v<T, Vector3>) { changed |= ImGui::DragFloat3(KCE::EditorWidgets::Property("Minimum"), &minimum.x, 0.01f); changed |= ImGui::DragFloat3(KCE::EditorWidgets::Property("Maximum"), &maximum->x, 0.01f); }
+						else if constexpr (std::is_same_v<T, Vector4>) { changed |= ImGui::DragFloat4(KCE::EditorWidgets::Property("Minimum"), &minimum.x, 0.01f); changed |= ImGui::DragFloat4(KCE::EditorWidgets::Property("Maximum"), &maximum->x, 0.01f); }
 					}
 				}, binding.minimum);
 			}
@@ -1898,10 +1921,10 @@ void ParticleEditor::DrawEmitterParameterPanel(ParticleEmitter* emitter)
 				for (size_t keyIndex = 0; keyIndex < binding.keys.size(); ++keyIndex)
 				{
 					ImGui::PushID(static_cast<int>(keyIndex));
-					changed |= ImGui::SliderFloat("Time", &binding.keys[keyIndex].time, 0.0f, 1.0f);
-					if (binding.type == ModuleParameterType::Float) changed |= ImGui::DragFloat("Value", &binding.keys[keyIndex].value.x, 0.01f);
-					else if (binding.type == ModuleParameterType::Vector3) changed |= ImGui::DragFloat3("Value", &binding.keys[keyIndex].value.x, 0.01f);
-					else if (binding.type == ModuleParameterType::Vector4) changed |= ImGui::DragFloat4("Value", &binding.keys[keyIndex].value.x, 0.01f);
+					changed |= ImGui::SliderFloat(KCE::EditorWidgets::Property("Time"), &binding.keys[keyIndex].time, 0.0f, 1.0f);
+					if (binding.type == ModuleParameterType::Float) changed |= ImGui::DragFloat(KCE::EditorWidgets::Property("Value"), &binding.keys[keyIndex].value.x, 0.01f);
+					else if (binding.type == ModuleParameterType::Vector3) changed |= ImGui::DragFloat3(KCE::EditorWidgets::Property("Value"), &binding.keys[keyIndex].value.x, 0.01f);
+					else if (binding.type == ModuleParameterType::Vector4) changed |= ImGui::DragFloat4(KCE::EditorWidgets::Property("Value"), &binding.keys[keyIndex].value.x, 0.01f);
 					if (ImGui::SmallButton("Delete Key")) removeKey = static_cast<int>(keyIndex);
 					ImGui::PopID();
 				}
@@ -1913,9 +1936,9 @@ void ParticleEditor::DrawEmitterParameterPanel(ParticleEmitter* emitter)
 				std::visit([&](auto& fallback)
 				{
 					using T = std::decay_t<decltype(fallback)>;
-					if constexpr (std::is_same_v<T, float>) changed |= ImGui::DragFloat("Value", &fallback, 0.01f);
-					else if constexpr (std::is_same_v<T, Vector3>) changed |= ImGui::DragFloat3("Value", &fallback.x, 0.01f);
-					else if constexpr (std::is_same_v<T, Vector4>) changed |= ImGui::DragFloat4("Value", &fallback.x, 0.01f);
+					if constexpr (std::is_same_v<T, float>) changed |= ImGui::DragFloat(KCE::EditorWidgets::Property("Value"), &fallback, 0.01f);
+					else if constexpr (std::is_same_v<T, Vector3>) changed |= ImGui::DragFloat3(KCE::EditorWidgets::Property("Value"), &fallback.x, 0.01f);
+					else if constexpr (std::is_same_v<T, Vector4>) changed |= ImGui::DragFloat4(KCE::EditorWidgets::Property("Value"), &fallback.x, 0.01f);
 				}, binding.fallback);
 			}
 			if (changed) emitter->SetDynamicBinding(std::move(binding));
@@ -2094,7 +2117,7 @@ void ParticleEditor::DrawCurveOption(CurveOption& option)
 {
 #ifdef USE_IMGUI
 	bool useCurve = option.HasCurve();
-	if (ImGui::Checkbox("Use Curve", &useCurve))
+	if (ImGui::Checkbox(KCE::EditorWidgets::Property("Use Curve"), &useCurve))
 	{
 		if (useCurve) { AnimationCurve curve; curve.AddKey(0.0f, 0.0f); curve.AddKey(1.0f, 1.0f); option.SetCurve(curve); }
 		else option.ClearCurve();
@@ -2164,7 +2187,7 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	if (auto* m = dynamic_cast<SpawnRateModule*>(module))
 	{
 		float rate = m->GetRate();
-		if (ImGui::DragFloat("Rate (per sec)", &rate, 0.1f, 0.0f, 1000.0f))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Rate (per sec)"), &rate, 0.1f, 0.0f, 1000.0f))
 		{
 			m->SetRate(rate);
 		}
@@ -2172,57 +2195,57 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	else if (auto* m = dynamic_cast<SpawnBurstModule*>(module))
 	{
 		int count = static_cast<int>(m->GetCount());
-		if (ImGui::InputInt("Count", &count)) { m->SetCount(static_cast<uint32_t>((std::max)(0, count))); }
+		if (ImGui::InputInt(KCE::EditorWidgets::Property("Count"), &count)) { m->SetCount(static_cast<uint32_t>((std::max)(0, count))); }
 
 		float delay = m->GetDelay();
-		if (ImGui::DragFloat("Delay", &delay, 0.01f, 0.0f, 10.0f)) { m->SetDelay(delay); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Delay"), &delay, 0.01f, 0.0f, 10.0f)) { m->SetDelay(delay); }
 
 		float interval = m->GetInterval();
-		if (ImGui::DragFloat("Interval", &interval, 0.01f, 0.0f, 10.0f)) { m->SetInterval(interval); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Interval"), &interval, 0.01f, 0.0f, 10.0f)) { m->SetInterval(interval); }
 
 		int loops = m->GetLoops();
-		if (ImGui::InputInt("Loops (-1=infinite)", &loops)) { m->SetLoops(loops); }
+		if (ImGui::InputInt(KCE::EditorWidgets::Property("Loops (-1=infinite)"), &loops)) { m->SetLoops(loops); }
 	}
 	else if (auto* m = dynamic_cast<InitialLifetimeModule*>(module))
 	{
 		float min = m->GetMinLifetime();
 		float max = m->GetMaxLifetime();
-		if (ImGui::DragFloat("Min Lifetime", &min, 0.01f, 0.01f, 100.0f)) { m->SetMinLifetime(min); }
-		if (ImGui::DragFloat("Max Lifetime", &max, 0.01f, 0.01f, 100.0f)) { m->SetMaxLifetime(max); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Lifetime"), &min, 0.01f, 0.01f, 100.0f)) { m->SetMinLifetime(min); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Lifetime"), &max, 0.01f, 0.01f, 100.0f)) { m->SetMaxLifetime(max); }
 	}
 	else if (auto* m = dynamic_cast<InitialPositionModule*>(module))
 	{
 		Vector3 minOffset = m->GetMinOffset();
 		Vector3 maxOffset = m->GetMaxOffset();
-		bool changed = ImGui::DragFloat3("Min Offset", &minOffset.x, 0.1f);
-		changed |= ImGui::DragFloat3("Max Offset", &maxOffset.x, 0.1f);
+		bool changed = ImGui::DragFloat3(KCE::EditorWidgets::Property("Min Offset"), &minOffset.x, 0.1f);
+		changed |= ImGui::DragFloat3(KCE::EditorWidgets::Property("Max Offset"), &maxOffset.x, 0.1f);
 		if (changed) m->SetOffsetRange(minOffset, maxOffset);
 	}
 	else if (auto* m = dynamic_cast<InitialVelocityModule*>(module))
 	{
 		Vector3 min = m->GetMinVelocity();
 		Vector3 max = m->GetMaxVelocity();
-		if (ImGui::DragFloat3("Min Velocity", &min.x, 0.1f)) { m->SetMinVelocity(min); }
-		if (ImGui::DragFloat3("Max Velocity", &max.x, 0.1f)) { m->SetMaxVelocity(max); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Min Velocity"), &min.x, 0.1f)) { m->SetMinVelocity(min); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Max Velocity"), &max.x, 0.1f)) { m->SetMaxVelocity(max); }
 	}
 	else if (auto* m = dynamic_cast<InitialScaleModule*>(module))
 	{
 		Vector3 min = m->GetMinScale();
 		Vector3 max = m->GetMaxScale();
-		if (ImGui::DragFloat3("Min Scale", &min.x, 0.01f)) { m->SetMinScale(min); }
-		if (ImGui::DragFloat3("Max Scale", &max.x, 0.01f)) { m->SetMaxScale(max); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Min Scale"), &min.x, 0.01f)) { m->SetMinScale(min); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Max Scale"), &max.x, 0.01f)) { m->SetMaxScale(max); }
 	}
 	else if (auto* m = dynamic_cast<InitialColorModule*>(module))
 	{
 		Vector4 min = m->GetMinColor();
 		Vector4 max = m->GetMaxColor();
-		if (ImGui::ColorEdit4("Min Color", &min.x)) { m->SetMinColor(min); }
-		if (ImGui::ColorEdit4("Max Color", &max.x)) { m->SetMaxColor(max); }
+		if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("Min Color"), &min.x)) { m->SetMinColor(min); }
+		if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("Max Color"), &max.x)) { m->SetMaxColor(max); }
 	}
 	else if (auto* m = dynamic_cast<AssignRibbonIdModule*>(module))
 	{
 		int groupCount = static_cast<int>(m->GetGroupCount());
-		if (ImGui::InputInt("Group Count", &groupCount, 1, 5))
+		if (ImGui::InputInt(KCE::EditorWidgets::Property("Group Count"), &groupCount, 1, 5))
 		{
 			m->SetGroupCount(static_cast<uint32_t>((std::max)(1, groupCount)));
 		}
@@ -2232,20 +2255,20 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	{
 		Vector3 minG = m->GetMinGravity();
 		Vector3 maxG = m->GetMaxGravity();
-		if (ImGui::DragFloat3("Min Gravity", &minG.x, 0.1f)) { m->SetGravityRange(minG, maxG); }
-		if (ImGui::DragFloat3("Max Gravity", &maxG.x, 0.1f)) { m->SetGravityRange(minG, maxG); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Min Gravity"), &minG.x, 0.1f)) { m->SetGravityRange(minG, maxG); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Max Gravity"), &maxG.x, 0.1f)) { m->SetGravityRange(minG, maxG); }
 	}
 	else if (auto* m = dynamic_cast<DragModule*>(module))
 	{
 		float minD = m->GetMinDrag();
 		float maxD = m->GetMaxDrag();
-		if (ImGui::DragFloat("Min Drag", &minD, 0.01f, 0.0f, 10.0f)) { m->SetDragRange(minD, maxD); }
-		if (ImGui::DragFloat("Max Drag", &maxD, 0.01f, 0.0f, 10.0f)) { m->SetDragRange(minD, maxD); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Drag"), &minD, 0.01f, 0.0f, 10.0f)) { m->SetDragRange(minD, maxD); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Drag"), &maxD, 0.01f, 0.0f, 10.0f)) { m->SetDragRange(minD, maxD); }
 	}
 	else if (auto* m = dynamic_cast<ColorFadeModule*>(module))
 	{
 		bool useGradient = m->HasGradient();
-		if (ImGui::Checkbox("Use Gradient", &useGradient))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Use Gradient"), &useGradient))
 		{
 			if (useGradient)
 			{
@@ -2284,7 +2307,7 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 			return;
 		}
 		bool useInitial = m->GetUseInitialColor();
-		if (ImGui::Checkbox("Use Initial Color", &useInitial)) 
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Use Initial Color"), &useInitial)) 
 		{ 
 			m->SetUseInitialColor(useInitial); 
 		}
@@ -2293,10 +2316,10 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 		if (!useInitial)
 		{
 			Vector4 start = m->GetStartColor();
-			if (ImGui::ColorEdit4("Start Color", &start.x)) { m->SetStartColor(start); }
+			if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("Start Color"), &start.x)) { m->SetStartColor(start); }
 		}
 		Vector4 end = m->GetEndColor();
-		if (ImGui::ColorEdit4("End Color", &end.x)) { m->SetEndColor(end); }
+		if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("End Color"), &end.x)) { m->SetEndColor(end); }
 
 		EasingType easing = m->GetEasingType();
 		if (DrawEasingCombo("Easing Type", &easing)) { m->SetEasingType(easing); }
@@ -2305,8 +2328,8 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	{
 		Vector3 start = m->GetStartScale();
 		Vector3 end = m->GetEndScale();
-		if (ImGui::DragFloat3("Start Scale", &start.x, 0.01f)) { m->SetStartScale(start); }
-		if (ImGui::DragFloat3("End Scale", &end.x, 0.01f)) { m->SetEndScale(end); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Start Scale"), &start.x, 0.01f)) { m->SetStartScale(start); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("End Scale"), &end.x, 0.01f)) { m->SetEndScale(end); }
 
 		EasingType easing = m->GetEasingType();
 		if (DrawEasingCombo("Easing Type", &easing)) { m->SetEasingType(easing); }
@@ -2320,7 +2343,7 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 			});
 		}
 		bool useCurve = m->HasCurve();
-		if (ImGui::Checkbox("Use Interpolation Curve", &useCurve))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Use Interpolation Curve"), &useCurve))
 		{
 			if (useCurve) { AnimationCurve curve; curve.AddKey(0.0f, 0.0f); curve.AddKey(1.0f, 1.0f); m->SetCurve(curve); }
 			else m->ClearCurve();
@@ -2330,7 +2353,7 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	else if (auto* m = dynamic_cast<RibbonInterpolationModule*>(module))
 	{
 		float maxDistance = m->GetMaxDistance();
-		if (ImGui::DragFloat("Max Segment Distance", &maxDistance, 0.01f, 0.001f, 1000.0f))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Segment Distance"), &maxDistance, 0.01f, 0.001f, 1000.0f))
 		{
 			m->SetMaxDistance((std::max)(0.001f, maxDistance));
 		}
@@ -2342,60 +2365,60 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 		float minMoveDistance = m->GetMinMoveDistance();
 		Vector4 color = m->GetInitialColor();
 		bool onlyWhenMoving = m->GetSpawnOnlyWhenMoving();
-		if (ImGui::DragFloat("Spawn Rate", &spawnRate, 0.1f, 0.0f, 100000.0f)) m->SetSpawnRate((std::max)(0.0f, spawnRate));
-		if (ImGui::DragFloat("Particle Lifetime", &lifetime, 0.01f, 0.001f, 1000.0f)) m->SetParticleLifetime((std::max)(0.001f, lifetime));
-		if (ImGui::ColorEdit4("Initial Color", &color.x)) m->SetInitialColor(color);
-		if (ImGui::Checkbox("Spawn Only When Moving", &onlyWhenMoving)) m->SetSpawnOnlyWhenMoving(onlyWhenMoving);
-		if (ImGui::DragFloat("Minimum Move Distance", &minMoveDistance, 0.001f, 0.0f, 1000.0f)) m->SetMinMoveDistance((std::max)(0.0f, minMoveDistance));
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Spawn Rate"), &spawnRate, 0.1f, 0.0f, 100000.0f)) m->SetSpawnRate((std::max)(0.0f, spawnRate));
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Particle Lifetime"), &lifetime, 0.01f, 0.001f, 1000.0f)) m->SetParticleLifetime((std::max)(0.001f, lifetime));
+		if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("Initial Color"), &color.x)) m->SetInitialColor(color);
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Spawn Only When Moving"), &onlyWhenMoving)) m->SetSpawnOnlyWhenMoving(onlyWhenMoving);
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Minimum Move Distance"), &minMoveDistance, 0.001f, 0.0f, 1000.0f)) m->SetMinMoveDistance((std::max)(0.0f, minMoveDistance));
 		ImGui::TextDisabled("Registered runtime sources: %llu", static_cast<unsigned long long>(m->GetSourceCount()));
 	}
 	else if (auto* m = dynamic_cast<TextureSheetModule*>(module))
 	{
 		int cols = static_cast<int>(m->GetColumns());
 		int rows = static_cast<int>(m->GetRows());
-		if (ImGui::InputInt("Columns", &cols)) { m->SetGridSize(static_cast<uint32_t>((std::max)(1, cols)), m->GetRows()); }
-		if (ImGui::InputInt("Rows", &rows)) { m->SetGridSize(m->GetColumns(), static_cast<uint32_t>((std::max)(1, rows))); }
+		if (ImGui::InputInt(KCE::EditorWidgets::Property("Columns"), &cols)) { m->SetGridSize(static_cast<uint32_t>((std::max)(1, cols)), m->GetRows()); }
+		if (ImGui::InputInt(KCE::EditorWidgets::Property("Rows"), &rows)) { m->SetGridSize(m->GetColumns(), static_cast<uint32_t>((std::max)(1, rows))); }
 
 		float fps = m->GetFrameRate();
-		if (ImGui::DragFloat("Frame Rate", &fps, 0.1f, 0.1f, 120.0f)) { m->SetFrameRate(fps); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Frame Rate"), &fps, 0.1f, 0.1f, 120.0f)) { m->SetFrameRate(fps); }
 
 		const char* playModes[] = { "Loop", "Once", "PingPong" };
 		int mode = static_cast<int>(m->GetPlayMode());
-		if (ImGui::Combo("Play Mode", &mode, playModes, 3)) { m->SetPlayMode(static_cast<TextureSheetPlayMode>(mode)); }
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Play Mode"), &mode, playModes, 3)) { m->SetPlayMode(static_cast<TextureSheetPlayMode>(mode)); }
 	}
 	else if (auto* m = dynamic_cast<AttractorModule*>(module))
 	{
 		Vector3 target = m->GetTarget();
-		if (ImGui::DragFloat3("Target", &target.x, 0.1f)) { m->SetTarget(target); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Target"), &target.x, 0.1f)) { m->SetTarget(target); }
 
 		float strength = m->GetStrength();
-		if (ImGui::DragFloat("Strength", &strength, 0.1f)) { m->SetStrength(strength); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Strength"), &strength, 0.1f)) { m->SetStrength(strength); }
 
 		float range = m->GetRange();
-		if (ImGui::DragFloat("Range", &range, 0.1f, 0.0f, 100.0f)) { m->SetRange(range); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Range"), &range, 0.1f, 0.0f, 100.0f)) { m->SetRange(range); }
 
 		const char* falloffTypes[] = { "None", "Linear", "Inverse Square" };
 		int falloff = static_cast<int>(m->GetFalloffType());
-		if (ImGui::Combo("Falloff", &falloff, falloffTypes, 3)) { m->SetFalloffType(static_cast<FalloffType>(falloff)); }
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Falloff"), &falloff, falloffTypes, 3)) { m->SetFalloffType(static_cast<FalloffType>(falloff)); }
 	}
 	else if (auto* m = dynamic_cast<VortexModule*>(module))
 	{
 		Vector3 axis = m->GetAxis();
 		Vector3 center = m->GetCenter();
-		if (ImGui::DragFloat3("Axis", &axis.x, 0.01f)) { m->SetAxis(axis); }
-		if (ImGui::DragFloat3("Center", &center.x, 0.1f)) { m->SetCenter(center); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Axis"), &axis.x, 0.01f)) { m->SetAxis(axis); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Center"), &center.x, 0.1f)) { m->SetCenter(center); }
 
 		float strength = m->GetStrength();
-		if (ImGui::DragFloat("Strength", &strength, 0.1f)) { m->SetStrength(strength); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Strength"), &strength, 0.1f)) { m->SetStrength(strength); }
 
 		float range = m->GetRange();
-		if (ImGui::DragFloat("Range", &range, 0.1f, 0.0f, 100.0f)) { m->SetRange(range); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Range"), &range, 0.1f, 0.0f, 100.0f)) { m->SetRange(range); }
 	}
 	else if (auto* m = dynamic_cast<SpawnShapeModule*>(module))
 	{
 		const char* shapeTypes[] = { "Point", "Sphere", "Circle", "Box", "Cone", "Line", "Mesh" };
 		int shape = static_cast<int>(m->GetShapeType());
-		if (ImGui::Combo("Shape Type", &shape, shapeTypes, 7))
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Shape Type"), &shape, shapeTypes, 7))
 		{
 			m->SetShapeType(static_cast<SpawnShapeType>(shape));
 		}
@@ -2407,7 +2430,7 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 		{
 			const char* spawnLocations[] = { "Volume", "Surface", "Edge" };
 			int loc = static_cast<int>(m->GetSpawnLocation());
-			if (ImGui::Combo("Spawn Location", &loc, spawnLocations, 
+			if (ImGui::Combo(KCE::EditorWidgets::Property("Spawn Location"), &loc, spawnLocations, 
 			    (currentShape == SpawnShapeType::Box) ? 3 : 2)) // Edge only for Box
 			{
 				m->SetSpawnLocation(static_cast<SpawnLocation>(loc));
@@ -2423,7 +2446,7 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 		if (usesInnerRadius)
 		{
 			float innerRadius = m->GetInnerRadius();
-			if (ImGui::DragFloat("Inner Radius", &innerRadius, 0.1f, 0.0f, 100.0f)) { m->SetInnerRadius(innerRadius); }
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Inner Radius"), &innerRadius, 0.1f, 0.0f, 100.0f)) { m->SetInnerRadius(innerRadius); }
 		}
 		if (usesRadius)
 		{
@@ -2433,12 +2456,12 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 		if (currentShape == SpawnShapeType::Box)
 		{
 			Vector3 boxSize = m->GetBoxSize();
-			if (ImGui::DragFloat3("Box Size", &boxSize.x, 0.1f)) { m->SetBoxSize(boxSize); }
+			if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Box Size"), &boxSize.x, 0.1f)) { m->SetBoxSize(boxSize); }
 		}
 		if (currentShape == SpawnShapeType::Cone)
 		{
 			float coneHeight = m->GetConeHeight();
-			if (ImGui::DragFloat("Cone Height", &coneHeight, 0.1f, 0.0f, 100.0f)) { m->SetConeHeight(coneHeight); }
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Cone Height"), &coneHeight, 0.1f, 0.0f, 100.0f)) { m->SetConeHeight(coneHeight); }
 		}
 		if (currentShape == SpawnShapeType::Mesh)
 		{
@@ -2450,36 +2473,36 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 				strncpy_s(meshPathBuffer, m->GetMeshPath().c_str(), _TRUNCATE);
 				editingModule = m;
 			}
-			if (ImGui::InputText("Model Path", meshPathBuffer, sizeof(meshPathBuffer), ImGuiInputTextFlags_EnterReturnsTrue))
+			if (ImGui::InputText(KCE::EditorWidgets::Property("Model Path"), meshPathBuffer, sizeof(meshPathBuffer), ImGuiInputTextFlags_EnterReturnsTrue))
 			{
 				m->SetMeshPath(meshPathBuffer);
 			}
 			ImGui::SetItemTooltip("モデルのパス（例: ./Resources/models/xxx/xxx.obj）。Enterで読み込む。表面から出る。CPUシミュレーションだけ対応");
 			ImGui::Text("Triangles: %zu", m->GetMeshTriangleCount());
 			float meshScale = m->GetMeshScale();
-			if (ImGui::DragFloat("Mesh Scale", &meshScale, 0.01f, 0.001f, 1000.0f)) { m->SetMeshScale(meshScale); }
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Mesh Scale"), &meshScale, 0.01f, 0.001f, 1000.0f)) { m->SetMeshScale(meshScale); }
 		}
 		if (currentShape == SpawnShapeType::Line)
 		{
 			Vector3 lineStart = m->GetLineStart();
 			Vector3 lineEnd = m->GetLineEnd();
-			if (ImGui::DragFloat3("Line Start", &lineStart.x, 0.1f)) { m->SetLine(lineStart, lineEnd); }
-			if (ImGui::DragFloat3("Line End", &lineEnd.x, 0.1f)) { m->SetLine(lineStart, lineEnd); }
+			if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Line Start"), &lineStart.x, 0.1f)) { m->SetLine(lineStart, lineEnd); }
+			if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Line End"), &lineEnd.x, 0.1f)) { m->SetLine(lineStart, lineEnd); }
 		}
 		if (usesArc)
 		{
 			float arcAngle = m->GetArcAngle();
-			if (ImGui::SliderFloat("Arc Angle", &arcAngle, 0.0f, 360.0f, "%.0f deg")) { m->SetArcAngle(arcAngle); }
+			if (ImGui::SliderFloat(KCE::EditorWidgets::Property("Arc Angle"), &arcAngle, 0.0f, 360.0f, "%.0f deg")) { m->SetArcAngle(arcAngle); }
 			ImGui::SetItemTooltip("Spawn arc angle (0-360)");
 		}
 		if (currentShape != SpawnShapeType::Point && currentShape != SpawnShapeType::Line)
 		{
 			bool emitFromSurface = m->GetEmitFromSurface();
-			if (ImGui::Checkbox("Emit From Surface", &emitFromSurface)) { m->SetEmitFromSurface(emitFromSurface); }
+			if (ImGui::Checkbox(KCE::EditorWidgets::Property("Emit From Surface"), &emitFromSurface)) { m->SetEmitFromSurface(emitFromSurface); }
 		}
 
 		float initialSpeed = m->GetInitialSpeed();
-		if (ImGui::DragFloat("Initial Speed", &initialSpeed, 0.1f, 0.0f, 100.0f)) { m->SetInitialSpeed(initialSpeed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Initial Speed"), &initialSpeed, 0.1f, 0.0f, 100.0f)) { m->SetInitialSpeed(initialSpeed); }
 		ImGui::SetItemTooltip("形状に沿って外向きに与える初速");
 	}
 	else if (auto* m = dynamic_cast<InitialCustomDataModule*>(module))
@@ -2488,26 +2511,26 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 		float maxX = m->GetMaxX();
 		float minY = m->GetMinY();
 		float maxY = m->GetMaxY();
-		if (ImGui::DragFloat("Min X", &minX, 0.01f)) { m->SetRangeX(minX, maxX); }
-		if (ImGui::DragFloat("Max X", &maxX, 0.01f)) { m->SetRangeX(minX, maxX); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min X"), &minX, 0.01f)) { m->SetRangeX(minX, maxX); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max X"), &maxX, 0.01f)) { m->SetRangeX(minX, maxX); }
 		ImGui::SetItemTooltip("X: ディゾルブの進行度に加える値（0..1の年齢に足す）");
-		if (ImGui::DragFloat("Min Y", &minY, 0.01f)) { m->SetRangeY(minY, maxY); }
-		if (ImGui::DragFloat("Max Y", &maxY, 0.01f)) { m->SetRangeY(minY, maxY); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Y"), &minY, 0.01f)) { m->SetRangeY(minY, maxY); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Y"), &maxY, 0.01f)) { m->SetRangeY(minY, maxY); }
 		ImGui::SetItemTooltip("Y: UVスクロール速度に (1+Y) 倍で掛ける。0で変化なし");
 	}
 	else if (auto* m = dynamic_cast<InitialRotationModule*>(module))
 	{
 		Vector3 minAngle = m->GetMinAngle();
 		Vector3 maxAngle = m->GetMaxAngle();
-		if (ImGui::DragFloat3("Min Angle", &minAngle.x, 1.0f, 0.0f, 360.0f)) { m->SetRotationRange(minAngle, maxAngle); }
-		if (ImGui::DragFloat3("Max Angle", &maxAngle.x, 1.0f, 0.0f, 360.0f)) { m->SetRotationRange(minAngle, maxAngle); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Min Angle"), &minAngle.x, 1.0f, 0.0f, 360.0f)) { m->SetRotationRange(minAngle, maxAngle); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Max Angle"), &maxAngle.x, 1.0f, 0.0f, 360.0f)) { m->SetRotationRange(minAngle, maxAngle); }
 	}
 	else if (auto* m = dynamic_cast<RotationOverLifetimeModule*>(module))
 	{
 		float startSpeed = m->GetStartSpeed();
 		float endSpeed = m->GetEndSpeed();
-		if (ImGui::DragFloat("Start Speed (deg/s)", &startSpeed, 1.0f, -1000.0f, 1000.0f)) { m->SetRotationSpeedRange(startSpeed, endSpeed); }
-		if (ImGui::DragFloat("End Speed (deg/s)", &endSpeed, 1.0f, -1000.0f, 1000.0f)) { m->SetRotationSpeedRange(startSpeed, endSpeed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Start Speed (deg/s)"), &startSpeed, 1.0f, -1000.0f, 1000.0f)) { m->SetRotationSpeedRange(startSpeed, endSpeed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("End Speed (deg/s)"), &endSpeed, 1.0f, -1000.0f, 1000.0f)) { m->SetRotationSpeedRange(startSpeed, endSpeed); }
 
 		EasingType easing = m->GetEasingType();
 		if (DrawEasingCombo("Easing Type", &easing)) { m->SetEasingType(easing); }
@@ -2516,20 +2539,20 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	{
 		ImGui::TextWrapped("GPUシミュレーション専用。深度は1フレーム前で、画面に映っていない面や画面外には当たらない。ワールド空間のみ。");
 		float bounce = m->GetBounce();
-		if (ImGui::SliderFloat("Bounce", &bounce, 0.0f, 1.0f)) { m->SetBounce(bounce); }
+		if (ImGui::SliderFloat(KCE::EditorWidgets::Property("Bounce"), &bounce, 0.0f, 1.0f)) { m->SetBounce(bounce); }
 		float friction = m->GetFriction();
-		if (ImGui::SliderFloat("Friction", &friction, 0.0f, 1.0f)) { m->SetFriction(friction); }
+		if (ImGui::SliderFloat(KCE::EditorWidgets::Property("Friction"), &friction, 0.0f, 1.0f)) { m->SetFriction(friction); }
 		float thickness = m->GetThickness();
-		if (ImGui::DragFloat("Thickness", &thickness, 0.01f, 0.001f, 100.0f)) { m->SetThickness(thickness); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Thickness"), &thickness, 0.01f, 0.001f, 100.0f)) { m->SetThickness(thickness); }
 		ImGui::SetItemTooltip("面の裏側をこの深さ(m)まで当たりとみなす。これより奥の粒子は、遮蔽物の向こうとして無視する");
 		bool kill = m->GetKillOnCollision();
-		if (ImGui::Checkbox("Kill On Collision", &kill)) { m->SetKillOnCollision(kill); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Kill On Collision"), &kill)) { m->SetKillOnCollision(kill); }
 	}
 	else if (auto* m = dynamic_cast<FaceVelocityModule*>(module))
 	{
 		ImGui::Text("Aligns particle rotation to its velocity direction.");
 		bool use2D = m->IsUse2DAlignment();
-		if (ImGui::Checkbox("Use 2D Alignment", &use2D))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Use 2D Alignment"), &use2D))
 		{
 			m->SetUse2DAlignment(use2D);
 		}
@@ -2538,17 +2561,17 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	else if (auto* m = dynamic_cast<JitterModule*>(module))
 	{
 		Vector3 amount = m->GetAmount();
-		if (ImGui::DragFloat3("Amount", &amount.x, 0.01f, 0.0f, 10.0f)) { m->SetAmount(amount); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Amount"), &amount.x, 0.01f, 0.0f, 10.0f)) { m->SetAmount(amount); }
 	}
 	else if (auto* m = dynamic_cast<ForceOverLifetimeModule*>(module))
 	{
 		Vector3 dir = m->GetDirection();
-		if (ImGui::DragFloat3("Direction", &dir.x, 0.1f)) { m->SetDirection(dir); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Direction"), &dir.x, 0.1f)) { m->SetDirection(dir); }
 
 		float startS = m->GetStartStrength();
 		float endS = m->GetEndStrength();
-		if (ImGui::DragFloat("Start Strength", &startS, 0.1f)) { m->SetStrengths(startS, endS); }
-		if (ImGui::DragFloat("End Strength", &endS, 0.1f)) { m->SetStrengths(startS, endS); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Start Strength"), &startS, 0.1f)) { m->SetStrengths(startS, endS); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("End Strength"), &endS, 0.1f)) { m->SetStrengths(startS, endS); }
 
 		EasingType easing = m->GetEasingType();
 		if (DrawEasingCombo("Easing Type", &easing)) { m->SetEasingType(easing); }
@@ -2556,143 +2579,143 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	else if (auto* m = dynamic_cast<OrbitModule*>(module))
 	{
 		float speed = m->GetOrbitSpeed();
-		if (ImGui::DragFloat("Orbit Speed (deg/s)", &speed, 1.0f, -360.0f, 360.0f)) { m->SetOrbitSpeed(speed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Orbit Speed (deg/s)"), &speed, 1.0f, -360.0f, 360.0f)) { m->SetOrbitSpeed(speed); }
 
 		Vector3 axis = m->GetOrbitAxis();
-		if (ImGui::DragFloat3("Orbit Axis", &axis.x, 0.01f)) { m->SetOrbitAxis(axis); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Orbit Axis"), &axis.x, 0.01f)) { m->SetOrbitAxis(axis); }
 	}
 	else if (auto* m = dynamic_cast<NoiseModule*>(module))
 	{
 		float strength = m->GetStrength();
 		float frequency = m->GetFrequency();
-		if (ImGui::DragFloat("Strength", &strength, 0.1f, 0.0f, 100.0f)) { m->SetStrength(strength); }
-		if (ImGui::DragFloat("Frequency", &frequency, 0.1f, 0.0f, 10.0f)) { m->SetFrequency(frequency); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Strength"), &strength, 0.1f, 0.0f, 100.0f)) { m->SetStrength(strength); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Frequency"), &frequency, 0.1f, 0.0f, 10.0f)) { m->SetFrequency(frequency); }
 	}
 	else if (auto* m = dynamic_cast<VelocityLimitModule*>(module))
 	{
 		float maxSpeed = m->GetMaxSpeed();
-		if (ImGui::DragFloat("Max Speed", &maxSpeed, 0.1f, 0.0f, 100.0f)) { m->SetMaxSpeed(maxSpeed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Speed"), &maxSpeed, 0.1f, 0.0f, 100.0f)) { m->SetMaxSpeed(maxSpeed); }
 	}
 	// Phase 3: New modules
 	else if (auto* m = dynamic_cast<AccelerationModule*>(module))
 	{
 		Vector3 acc = m->GetAcceleration();
-		if (ImGui::DragFloat3("Acceleration", &acc.x, 0.1f)) { m->SetAcceleration(acc); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Acceleration"), &acc.x, 0.1f)) { m->SetAcceleration(acc); }
 	}
 	else if (auto* m = dynamic_cast<CurlNoiseModule*>(module))
 	{
 		float strength = m->GetStrength();
-		if (ImGui::DragFloat("Strength", &strength, 0.1f, 0.0f, 50.0f)) { m->SetStrength(strength); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Strength"), &strength, 0.1f, 0.0f, 50.0f)) { m->SetStrength(strength); }
 		
 		float frequency = m->GetFrequency();
-		if (ImGui::DragFloat("Frequency", &frequency, 0.1f, 0.01f, 10.0f)) { m->SetFrequency(frequency); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Frequency"), &frequency, 0.1f, 0.01f, 10.0f)) { m->SetFrequency(frequency); }
 		
 		int octaves = m->GetOctaves();
-		if (ImGui::SliderInt("Octaves", &octaves, 1, 8)) { m->SetOctaves(octaves); }
+		if (ImGui::SliderInt(KCE::EditorWidgets::Property("Octaves"), &octaves, 1, 8)) { m->SetOctaves(octaves); }
 		
 		float scroll = m->GetScrollSpeed();
-		if (ImGui::DragFloat("Scroll Speed", &scroll, 0.1f, 0.0f, 10.0f)) { m->SetScrollSpeed(scroll); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Scroll Speed"), &scroll, 0.1f, 0.0f, 10.0f)) { m->SetScrollSpeed(scroll); }
 	}
 	else if (auto* m = dynamic_cast<SizeBySpeedModule*>(module))
 	{
 		float minSpd = m->GetMinSpeed();
 		float maxSpd = m->GetMaxSpeed();
-		if (ImGui::DragFloat("Min Speed", &minSpd, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpd, maxSpd); }
-		if (ImGui::DragFloat("Max Speed", &maxSpd, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpd, maxSpd); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Speed"), &minSpd, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpd, maxSpd); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Speed"), &maxSpd, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpd, maxSpd); }
 		
 		Vector3 minScale = m->GetMinScale();
 		Vector3 maxScale = m->GetMaxScale();
-		if (ImGui::DragFloat3("Min Scale", &minScale.x, 0.01f)) { m->SetScaleRange(minScale, maxScale); }
-		if (ImGui::DragFloat3("Max Scale", &maxScale.x, 0.01f)) { m->SetScaleRange(minScale, maxScale); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Min Scale"), &minScale.x, 0.01f)) { m->SetScaleRange(minScale, maxScale); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Max Scale"), &maxScale.x, 0.01f)) { m->SetScaleRange(minScale, maxScale); }
 	}
 	else if (auto* m = dynamic_cast<ColorBySpeedModule*>(module))
 	{
 		float minSpd = m->GetMinSpeed();
 		float maxSpd = m->GetMaxSpeed();
-		if (ImGui::DragFloat("Min Speed", &minSpd, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpd, maxSpd); }
-		if (ImGui::DragFloat("Max Speed", &maxSpd, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpd, maxSpd); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Speed"), &minSpd, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpd, maxSpd); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Speed"), &maxSpd, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpd, maxSpd); }
 		
 		Vector4 minColor = m->GetMinColor();
 		Vector4 maxColor = m->GetMaxColor();
-		if (ImGui::ColorEdit4("Min Color", &minColor.x)) { m->SetColorRange(minColor, maxColor); }
-		if (ImGui::ColorEdit4("Max Color", &maxColor.x)) { m->SetColorRange(minColor, maxColor); }
+		if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("Min Color"), &minColor.x)) { m->SetColorRange(minColor, maxColor); }
+		if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("Max Color"), &maxColor.x)) { m->SetColorRange(minColor, maxColor); }
 	}
 	else if (auto* m = dynamic_cast<CollisionModule*>(module))
 	{
 		const char* modes[] = { "Plane", "World", "Box" };
 		int mode = static_cast<int>(m->GetMode());
-		if (ImGui::Combo("Mode", &mode, modes, 3)) { m->SetMode(static_cast<CollisionMode>(mode)); }
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Mode"), &mode, modes, 3)) { m->SetMode(static_cast<CollisionMode>(mode)); }
 		
 		float bounce = m->GetBounce();
-		if (ImGui::DragFloat("Bounce", &bounce, 0.01f, 0.0f, 1.0f)) { m->SetBounce(bounce); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Bounce"), &bounce, 0.01f, 0.0f, 1.0f)) { m->SetBounce(bounce); }
 		
 		float friction = m->GetFriction();
-		if (ImGui::DragFloat("Friction", &friction, 0.01f, 0.0f, 1.0f)) { m->SetFriction(friction); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Friction"), &friction, 0.01f, 0.0f, 1.0f)) { m->SetFriction(friction); }
 		
 		if (m->GetMode() == CollisionMode::Plane || m->GetMode() == CollisionMode::World)
 		{
 			float height = m->GetPlaneHeight();
-			if (ImGui::DragFloat("Plane Height", &height, 0.1f)) { m->SetPlaneHeight(height); }
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Plane Height"), &height, 0.1f)) { m->SetPlaneHeight(height); }
 		}
 		else if (m->GetMode() == CollisionMode::Box)
 		{
 			Vector3 center = m->GetBoxCenter();
 			Vector3 size = m->GetBoxSize();
-			if (ImGui::DragFloat3("Box Center", &center.x, 0.1f)) { m->SetBoxCenter(center); }
-			if (ImGui::DragFloat3("Box Size", &size.x, 0.1f)) { m->SetBoxSize(size); }
+			if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Box Center"), &center.x, 0.1f)) { m->SetBoxCenter(center); }
+			if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Box Size"), &size.x, 0.1f)) { m->SetBoxSize(size); }
 		}
 		
 		bool killOnCol = m->GetKillOnCollision();
-		if (ImGui::Checkbox("Kill On Collision", &killOnCol)) { m->SetKillOnCollision(killOnCol); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Kill On Collision"), &killOnCol)) { m->SetKillOnCollision(killOnCol); }
 	}
 	else if (auto* m = dynamic_cast<KillZoneModule*>(module))
 	{
 		const char* zoneTypes[] = { "Box", "Sphere" };
 		int zType = static_cast<int>(m->GetZoneType());
-		if (ImGui::Combo("Zone Type", &zType, zoneTypes, 2)) { m->SetZoneType(static_cast<KillZoneType>(zType)); }
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Zone Type"), &zType, zoneTypes, 2)) { m->SetZoneType(static_cast<KillZoneType>(zType)); }
 		
 		Vector3 center = m->GetCenter();
-		if (ImGui::DragFloat3("Center", &center.x, 0.1f)) { m->SetCenter(center); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Center"), &center.x, 0.1f)) { m->SetCenter(center); }
 		
 		if (m->GetZoneType() == KillZoneType::Box)
 		{
 			Vector3 size = m->GetBoxSize();
-			if (ImGui::DragFloat3("Size", &size.x, 0.1f)) { m->SetBoxSize(size); }
+			if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Size"), &size.x, 0.1f)) { m->SetBoxSize(size); }
 		}
 		else
 		{
 			float radius = m->GetRadius();
-			if (ImGui::DragFloat("Radius", &radius, 0.1f, 0.0f, 100.0f)) { m->SetRadius(radius); }
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Radius"), &radius, 0.1f, 0.0f, 100.0f)) { m->SetRadius(radius); }
 		}
 		
 		bool killInside = m->GetKillInside();
-		if (ImGui::Checkbox("Kill Inside", &killInside)) { m->SetKillInside(killInside); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Kill Inside"), &killInside)) { m->SetKillInside(killInside); }
 		ImGui::SetItemTooltip("ON: Kill particles inside zone, OFF: Kill particles outside zone");
 	}
 	else if (auto* m = dynamic_cast<SprintToTargetModule*>(module))
 	{
 		Vector3 target = m->GetTarget();
-		if (ImGui::DragFloat3("Target", &target.x, 0.1f)) { m->SetTarget(target); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Target"), &target.x, 0.1f)) { m->SetTarget(target); }
 		
 		float acc = m->GetAcceleration();
-		if (ImGui::DragFloat("Acceleration", &acc, 0.1f, 0.0f, 50.0f)) { m->SetAcceleration(acc); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Acceleration"), &acc, 0.1f, 0.0f, 50.0f)) { m->SetAcceleration(acc); }
 		
 		float arriveRad = m->GetArriveRadius();
-		if (ImGui::DragFloat("Arrive Radius", &arriveRad, 0.1f, 0.0f, 10.0f)) { m->SetArriveRadius(arriveRad); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Arrive Radius"), &arriveRad, 0.1f, 0.0f, 10.0f)) { m->SetArriveRadius(arriveRad); }
 		
 		bool killOnArrive = m->GetKillOnArrive();
-		if (ImGui::Checkbox("Kill On Arrive", &killOnArrive)) { m->SetKillOnArrive(killOnArrive); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Kill On Arrive"), &killOnArrive)) { m->SetKillOnArrive(killOnArrive); }
 		
 		bool useSpeedCurve = m->GetUseSpeedCurve();
-		if (ImGui::Checkbox("Use Speed Curve", &useSpeedCurve)) { m->SetUseSpeedCurve(useSpeedCurve); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Use Speed Curve"), &useSpeedCurve)) { m->SetUseSpeedCurve(useSpeedCurve); }
 		
 		if (useSpeedCurve)
 		{
 			float maxDist = m->GetMaxDistance();
-			if (ImGui::DragFloat("Max Distance", &maxDist, 0.1f, 1.0f, 100.0f)) { m->SetMaxDistance(maxDist); }
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Distance"), &maxDist, 0.1f, 1.0f, 100.0f)) { m->SetMaxDistance(maxDist); }
 			
 			float speedBoost = m->GetSpeedBoost();
-			if (ImGui::DragFloat("Speed Boost", &speedBoost, 0.1f, 0.0f, 10.0f)) { m->SetSpeedBoost(speedBoost); }
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Speed Boost"), &speedBoost, 0.1f, 0.0f, 10.0f)) { m->SetSpeedBoost(speedBoost); }
 		}
 	}
 	// Phase 4: Sub-Emitters
@@ -2713,7 +2736,7 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 			// Effect Path
 			char pathBuffer[256] = {};
 			strncpy_s(pathBuffer, config->effectPath.c_str(), _TRUNCATE);
-			if (ImGui::InputText("Effect Path", pathBuffer, sizeof(pathBuffer)))
+			if (ImGui::InputText(KCE::EditorWidgets::Property("Effect Path"), pathBuffer, sizeof(pathBuffer)))
 			{
 				config->effectPath = pathBuffer;
 			}
@@ -2722,13 +2745,13 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 			// Trigger
 			const char* triggers[] = { "OnSpawn", "OnDeath", "OnCollision", "Continuous" };
 			int trigger = static_cast<int>(config->trigger);
-			if (ImGui::Combo("Trigger", &trigger, triggers, 4))
+			if (ImGui::Combo(KCE::EditorWidgets::Property("Trigger"), &trigger, triggers, 4))
 			{
 				config->trigger = static_cast<SubEmitterTrigger>(trigger);
 			}
 			
 			// Probability
-			if (ImGui::DragFloat("Probability", &config->probability, 0.01f, 0.0f, 1.0f))
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Probability"), &config->probability, 0.01f, 0.0f, 1.0f))
 			{
 				config->probability = (std::clamp)(config->probability, 0.0f, 1.0f);
 			}
@@ -2736,18 +2759,18 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 			// Continuous rate (only for Continuous trigger)
 			if (config->trigger == SubEmitterTrigger::Continuous)
 			{
-				ImGui::DragFloat("Rate (per sec)", &config->continuousRate, 0.1f, 0.1f, 100.0f);
+				ImGui::DragFloat(KCE::EditorWidgets::Property("Rate (per sec)"), &config->continuousRate, 0.1f, 0.1f, 100.0f);
 			}
 			
 			// Inheritance settings
-			ImGui::Checkbox("Inherit Position", &config->inheritPosition);
-			ImGui::Checkbox("Inherit Velocity", &config->inheritVelocity);
+			ImGui::Checkbox(KCE::EditorWidgets::Property("Inherit Position"), &config->inheritPosition);
+			ImGui::Checkbox(KCE::EditorWidgets::Property("Inherit Velocity"), &config->inheritVelocity);
 			if (config->inheritVelocity)
 			{
-				ImGui::DragFloat("Velocity Scale", &config->inheritVelocityScale, 0.1f, 0.0f, 2.0f);
+				ImGui::DragFloat(KCE::EditorWidgets::Property("Velocity Scale"), &config->inheritVelocityScale, 0.1f, 0.0f, 2.0f);
 			}
-			ImGui::Checkbox("Inherit Color", &config->inheritColor);
-			ImGui::Checkbox("Inherit Scale", &config->inheritScale);
+			ImGui::Checkbox(KCE::EditorWidgets::Property("Inherit Color"), &config->inheritColor);
+			ImGui::Checkbox(KCE::EditorWidgets::Property("Inherit Scale"), &config->inheritScale);
 			
 			// Delete button
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.6f, 0.2f, 0.2f, 1.0f));
@@ -2776,66 +2799,66 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	{
 		float minSpeed = m->GetMinSpeed();
 		float maxSpeed = m->GetMaxSpeed();
-		if (ImGui::DragFloat("Min Speed", &minSpeed, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpeed, maxSpeed); }
-		if (ImGui::DragFloat("Max Speed", &maxSpeed, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpeed, maxSpeed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Speed"), &minSpeed, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpeed, maxSpeed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Speed"), &maxSpeed, 0.1f, 0.0f, 100.0f)) { m->SetSpeedRange(minSpeed, maxSpeed); }
 	}
 	else if (auto* m = dynamic_cast<VelocityOverLifetimeModule*>(module))
 	{
 		float startMul = m->GetStartMultiplier();
 		float endMul = m->GetEndMultiplier();
-		if (ImGui::DragFloat("Start Multiplier", &startMul, 0.01f, 0.0f, 2.0f)) { m->SetStartMultiplier(startMul); }
-		if (ImGui::DragFloat("End Multiplier", &endMul, 0.01f, 0.0f, 2.0f)) { m->SetEndMultiplier(endMul); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Start Multiplier"), &startMul, 0.01f, 0.0f, 2.0f)) { m->SetStartMultiplier(startMul); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("End Multiplier"), &endMul, 0.01f, 0.0f, 2.0f)) { m->SetEndMultiplier(endMul); }
 	}
 	else if (auto* m = dynamic_cast<StretchByVelocityModule*>(module))
 	{
 		float factor = m->GetStretchFactor();
-		if (ImGui::DragFloat("Stretch Factor", &factor, 0.01f, 0.0f, 1.0f)) { m->SetStretchFactor(factor); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Stretch Factor"), &factor, 0.01f, 0.0f, 1.0f)) { m->SetStretchFactor(factor); }
 		
 		float minS = m->GetMinStretch();
 		float maxS = m->GetMaxStretch();
-		if (ImGui::DragFloat("Min Stretch", &minS, 0.1f, 0.1f, 10.0f)) { m->SetMinStretch(minS); }
-		if (ImGui::DragFloat("Max Stretch", &maxS, 0.1f, 0.1f, 10.0f)) { m->SetMaxStretch(maxS); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Stretch"), &minS, 0.1f, 0.1f, 10.0f)) { m->SetMinStretch(minS); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Stretch"), &maxS, 0.1f, 0.1f, 10.0f)) { m->SetMaxStretch(maxS); }
 		
 		bool preserve = m->GetPreserveVolume();
-		if (ImGui::Checkbox("Preserve Volume", &preserve)) { m->SetPreserveVolume(preserve); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Preserve Volume"), &preserve)) { m->SetPreserveVolume(preserve); }
 		ImGui::SetItemTooltip("Shrink X/Z when stretching Y to maintain volume");
 	}
 	else if (auto* m = dynamic_cast<WindModule*>(module))
 	{
 		Vector3 dir = m->GetDirection();
-		if (ImGui::DragFloat3("Direction", &dir.x, 0.01f)) { m->SetDirection(dir); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Direction"), &dir.x, 0.01f)) { m->SetDirection(dir); }
 		
 		float strength = m->GetStrength();
-		if (ImGui::DragFloat("Strength", &strength, 0.1f, 0.0f, 50.0f)) { m->SetStrength(strength); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Strength"), &strength, 0.1f, 0.0f, 50.0f)) { m->SetStrength(strength); }
 		
 		float turb = m->GetTurbulence();
-		if (ImGui::DragFloat("Turbulence", &turb, 0.01f, 0.0f, 1.0f)) { m->SetTurbulence(turb); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Turbulence"), &turb, 0.01f, 0.0f, 1.0f)) { m->SetTurbulence(turb); }
 		
 		float turbFreq = m->GetTurbulenceFrequency();
-		if (ImGui::DragFloat("Turbulence Freq", &turbFreq, 0.1f, 0.1f, 10.0f)) { m->SetTurbulenceFrequency(turbFreq); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Turbulence Freq"), &turbFreq, 0.1f, 0.1f, 10.0f)) { m->SetTurbulenceFrequency(turbFreq); }
 	}
 	else if (auto* m = dynamic_cast<FlickerModule*>(module))
 	{
 		float freq = m->GetFrequency();
-		if (ImGui::DragFloat("Frequency", &freq, 0.1f, 0.1f, 50.0f)) { m->SetFrequency(freq); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Frequency"), &freq, 0.1f, 0.1f, 50.0f)) { m->SetFrequency(freq); }
 		
 		float minA = m->GetMinAlpha();
 		float maxA = m->GetMaxAlpha();
-		if (ImGui::DragFloat("Min Alpha", &minA, 0.01f, 0.0f, 1.0f)) { m->SetMinAlpha(minA); }
-		if (ImGui::DragFloat("Max Alpha", &maxA, 0.01f, 0.0f, 1.0f)) { m->SetMaxAlpha(maxA); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Alpha"), &minA, 0.01f, 0.0f, 1.0f)) { m->SetMinAlpha(minA); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Alpha"), &maxA, 0.01f, 0.0f, 1.0f)) { m->SetMaxAlpha(maxA); }
 		
 		bool randPhase = m->GetRandomPhase();
-		if (ImGui::Checkbox("Random Phase", &randPhase)) { m->SetRandomPhase(randPhase); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Random Phase"), &randPhase)) { m->SetRandomPhase(randPhase); }
 		
 		bool useNoise = m->GetUseNoise();
-		if (ImGui::Checkbox("Use Noise", &useNoise)) { m->SetUseNoise(useNoise); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Use Noise"), &useNoise)) { m->SetUseNoise(useNoise); }
 	}
 	else if (auto* m = dynamic_cast<AlphaFadeModule*>(module))
 	{
 		float startA = m->GetStartAlpha();
 		float endA = m->GetEndAlpha();
-		if (ImGui::DragFloat("Start Alpha", &startA, 0.01f, 0.0f, 1.0f)) { m->SetStartAlpha(startA); }
-		if (ImGui::DragFloat("End Alpha", &endA, 0.01f, 0.0f, 1.0f)) { m->SetEndAlpha(endA); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Start Alpha"), &startA, 0.01f, 0.0f, 1.0f)) { m->SetStartAlpha(startA); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("End Alpha"), &endA, 0.01f, 0.0f, 1.0f)) { m->SetEndAlpha(endA); }
 		
 		bool easeIn = m->GetEaseIn();
 		bool easeOut = m->GetEaseOut();
@@ -2846,61 +2869,61 @@ void ParticleEditor::DrawModuleProperties(IModule* module)
 	else if (auto* m = dynamic_cast<RotationBySpeedModule*>(module))
 	{
 		float rotPerSpeed = m->GetRotationPerSpeed();
-		if (ImGui::DragFloat("Rotation/Speed (deg)", &rotPerSpeed, 1.0f, -360.0f, 360.0f)) { m->SetRotationPerSpeed(rotPerSpeed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Rotation/Speed (deg)"), &rotPerSpeed, 1.0f, -360.0f, 360.0f)) { m->SetRotationPerSpeed(rotPerSpeed); }
 		
 		float minSpd = m->GetMinSpeed();
 		float maxSpd = m->GetMaxSpeed();
-		if (ImGui::DragFloat("Min Speed", &minSpd, 0.1f, 0.0f, 100.0f)) { m->SetMinSpeed(minSpd); }
-		if (ImGui::DragFloat("Max Speed (0=unlimited)", &maxSpd, 0.1f, 0.0f, 100.0f)) { m->SetMaxSpeed(maxSpd); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Speed"), &minSpd, 0.1f, 0.0f, 100.0f)) { m->SetMinSpeed(minSpd); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Max Speed (0=unlimited)"), &maxSpd, 0.1f, 0.0f, 100.0f)) { m->SetMaxSpeed(maxSpd); }
 	}
 	else if (auto* m = dynamic_cast<SineWaveModule*>(module))
 	{
 		float amp = m->GetAmplitude();
-		if (ImGui::DragFloat("Amplitude", &amp, 0.1f, 0.0f, 10.0f)) { m->SetAmplitude(amp); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Amplitude"), &amp, 0.1f, 0.0f, 10.0f)) { m->SetAmplitude(amp); }
 		
 		float freq = m->GetFrequency();
-		if (ImGui::DragFloat("Frequency", &freq, 0.1f, 0.1f, 20.0f)) { m->SetFrequency(freq); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Frequency"), &freq, 0.1f, 0.1f, 20.0f)) { m->SetFrequency(freq); }
 		
 		Vector3 axis = m->GetAxis();
-		if (ImGui::DragFloat3("Axis", &axis.x, 0.01f)) { m->SetAxis(axis); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Axis"), &axis.x, 0.01f)) { m->SetAxis(axis); }
 		
 		bool randPhase = m->GetRandomPhase();
-		if (ImGui::Checkbox("Random Phase", &randPhase)) { m->SetRandomPhase(randPhase); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Random Phase"), &randPhase)) { m->SetRandomPhase(randPhase); }
 	}
 	else if (auto* m = dynamic_cast<SpiralModule*>(module))
 	{
 		float radius = m->GetRadius();
-		if (ImGui::DragFloat("Radius", &radius, 0.1f, 0.01f, 10.0f)) { m->SetRadius(radius); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Radius"), &radius, 0.1f, 0.01f, 10.0f)) { m->SetRadius(radius); }
 		
 		float speed = m->GetSpeed();
-		if (ImGui::DragFloat("Speed (deg/s)", &speed, 1.0f, -720.0f, 720.0f)) { m->SetSpeed(speed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Speed (deg/s)"), &speed, 1.0f, -720.0f, 720.0f)) { m->SetSpeed(speed); }
 		
 		float lift = m->GetLift();
-		if (ImGui::DragFloat("Lift", &lift, 0.1f, -10.0f, 10.0f)) { m->SetLift(lift); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Lift"), &lift, 0.1f, -10.0f, 10.0f)) { m->SetLift(lift); }
 		
 		bool randPhase = m->GetRandomPhase();
-		if (ImGui::Checkbox("Random Phase", &randPhase)) { m->SetRandomPhase(randPhase); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Random Phase"), &randPhase)) { m->SetRandomPhase(randPhase); }
 		
 		bool expand = m->GetExpandRadius();
-		if (ImGui::Checkbox("Expand Radius", &expand)) { m->SetExpandRadius(expand); }
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("Expand Radius"), &expand)) { m->SetExpandRadius(expand); }
 		
 		if (expand)
 		{
 			float expRate = m->GetExpansionRate();
-			if (ImGui::DragFloat("Expansion Rate", &expRate, 0.1f, 0.0f, 5.0f)) { m->SetExpansionRate(expRate); }
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Expansion Rate"), &expRate, 0.1f, 0.0f, 5.0f)) { m->SetExpansionRate(expRate); }
 		}
 	}
 	else if (auto* m = dynamic_cast<TwistModule*>(module))
 	{
 		float twistSpeed = m->GetTwistSpeed();
-		if (ImGui::DragFloat("Twist Speed (deg/s)", &twistSpeed, 1.0f, -360.0f, 360.0f)) { m->SetTwistSpeed(twistSpeed); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Twist Speed (deg/s)"), &twistSpeed, 1.0f, -360.0f, 360.0f)) { m->SetTwistSpeed(twistSpeed); }
 		
 		float twistStrength = m->GetTwistStrength();
-		if (ImGui::DragFloat("Twist Strength", &twistStrength, 0.1f, 0.0f, 10.0f)) { m->SetTwistStrength(twistStrength); }
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("Twist Strength"), &twistStrength, 0.1f, 0.0f, 10.0f)) { m->SetTwistStrength(twistStrength); }
 		
 		const char* axes[] = { "X", "Y", "Z" };
 		int axis = m->GetHeightAxis();
-		if (ImGui::Combo("Height Axis", &axis, axes, 3)) { m->SetHeightAxis(axis); }
+		if (ImGui::Combo(KCE::EditorWidgets::Property("Height Axis"), &axis, axes, 3)) { m->SetHeightAxis(axis); }
 	}
 	else
 	{
@@ -2925,7 +2948,7 @@ void ParticleEditor::DrawRendererPanel()
 			// 他のエミッターと 2D / 3D が食い違う種類は選べない。1つだけなら自由に切り替えられる
 			const RendererKinds others = CollectRendererKinds(emitter);
 			bool typeChanged = false;
-			if (ImGui::BeginCombo("Type", typeNames[currentType]))
+			if (ImGui::BeginCombo(KCE::EditorWidgets::Property("Type"), typeNames[currentType]))
 			{
 				for (int i = 0; i < IM_ARRAYSIZE(typeNames); ++i)
 				{
@@ -2989,14 +3012,14 @@ void ParticleEditor::DrawRendererPanel()
 				"ColorDodge"
 			};
 			int currentBlend = (std::clamp)(static_cast<int>(renderer->GetBlendMode()), 0, IM_ARRAYSIZE(blendModes) - 1);
-			if (ImGui::Combo("Blend Mode", &currentBlend, blendModes, IM_ARRAYSIZE(blendModes)))
+			if (ImGui::Combo(KCE::EditorWidgets::Property("Blend Mode"), &currentBlend, blendModes, IM_ARRAYSIZE(blendModes)))
 			{
 				renderer->SetBlendMode(static_cast<BlendMode>(currentBlend));
 			}
 
 			ImGui::SeparatorText("Selective Bloom");
 			EmissiveSettings emissive = renderer->GetEmissiveSettings();
-			if (ImGui::Checkbox("Enabled##Emissive", &emissive.enabled))
+			if (ImGui::Checkbox(KCE::EditorWidgets::Property("Enabled##Emissive"), &emissive.enabled))
 			{
 				renderer->SetEmissiveEnabled(emissive.enabled);
 				// Emissiveを有効化した際は、ポストプロセス側の選択的ブルームも自動で有効化する
@@ -3008,23 +3031,23 @@ void ParticleEditor::DrawRendererPanel()
 			}
 			const char* emissiveSources[] = { "Uniform", "Base Texture Mask", "Emissive Texture" };
 			int emissiveSource = static_cast<int>(emissive.source);
-			if (ImGui::Combo("Source##Emissive", &emissiveSource, emissiveSources, IM_ARRAYSIZE(emissiveSources)))
+			if (ImGui::Combo(KCE::EditorWidgets::Property("Source##Emissive"), &emissiveSource, emissiveSources, IM_ARRAYSIZE(emissiveSources)))
 			{
 				renderer->SetEmissiveSource(static_cast<EmissiveSource>(emissiveSource));
 			}
 			float emissiveColor[3] = { emissive.color.x, emissive.color.y, emissive.color.z };
-			if (ImGui::ColorEdit3("Color##Emissive", emissiveColor, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float))
+			if (ImGui::ColorEdit3(KCE::EditorWidgets::Property("Color##Emissive"), emissiveColor, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float))
 			{
 				renderer->SetEmissiveColor({ emissiveColor[0], emissiveColor[1], emissiveColor[2] });
 			}
-			if (ImGui::DragFloat("Intensity##Emissive", &emissive.intensity, 0.05f, 0.0f, 64.0f)) renderer->SetEmissiveIntensity(emissive.intensity);
-			if (ImGui::SliderFloat("Bloom Contribution##Emissive", &emissive.bloomContribution, 0.0f, 1.0f)) renderer->SetBloomContribution(emissive.bloomContribution);
+			if (ImGui::DragFloat(KCE::EditorWidgets::Property("Intensity##Emissive"), &emissive.intensity, 0.05f, 0.0f, 64.0f)) renderer->SetEmissiveIntensity(emissive.intensity);
+			if (ImGui::SliderFloat(KCE::EditorWidgets::Property("Bloom Contribution##Emissive"), &emissive.bloomContribution, 0.0f, 1.0f)) renderer->SetBloomContribution(emissive.bloomContribution);
 			if (emissive.source == EmissiveSource::EmissiveTexture)
 			{
 				std::string emissivePath = renderer->GetEmissiveTexturePath();
 				char emissivePathBuffer[512] = {};
 				strncpy_s(emissivePathBuffer, emissivePath.c_str(), _TRUNCATE);
-				if (ImGui::InputText("Texture##Emissive", emissivePathBuffer, sizeof(emissivePathBuffer), ImGuiInputTextFlags_EnterReturnsTrue))
+				if (ImGui::InputText(KCE::EditorWidgets::Property("Texture##Emissive"), emissivePathBuffer, sizeof(emissivePathBuffer), ImGuiInputTextFlags_EnterReturnsTrue))
 				{
 					renderer->SetEmissiveTexture(emissivePathBuffer);
 				}
@@ -3035,27 +3058,27 @@ void ParticleEditor::DrawRendererPanel()
 			if (renderer->GetType() != RendererType::Ribbon)
 			{
 				bool sortByDistance = renderer->GetSortByDistance();
-				if (ImGui::Checkbox("Sort By Distance", &sortByDistance)) renderer->SetSortByDistance(sortByDistance);
+				if (ImGui::Checkbox(KCE::EditorWidgets::Property("Sort By Distance"), &sortByDistance)) renderer->SetSortByDistance(sortByDistance);
 				ImGui::TextDisabled("Back-to-front. CPU simulation only. Not needed for additive blends.");
 
 				ImGui::SeparatorText("Soft Particle");
 				SoftParticleSettings soft = renderer->GetSoftParticleSettings();
-				bool softChanged = ImGui::Checkbox("Enabled##SoftParticle", &soft.enabled);
-				softChanged |= ImGui::DragFloat("Fade Distance##SoftParticle", &soft.distance, 0.01f, kSoftParticleMinDistance, kSoftParticleMaxDistance);
+				bool softChanged = ImGui::Checkbox(KCE::EditorWidgets::Property("Enabled##SoftParticle"), &soft.enabled);
+				softChanged |= ImGui::DragFloat(KCE::EditorWidgets::Property("Fade Distance##SoftParticle"), &soft.distance, 0.01f, kSoftParticleMinDistance, kSoftParticleMaxDistance);
 				if (softChanged) renderer->SetSoftParticleSettings(soft);
 				ImGui::TextDisabled("Fades near walls/floors using scene depth. No effect in views without scene depth.");
 
 				ImGui::SeparatorText("Distortion");
 				DistortionSettings distortion = renderer->GetDistortionSettings();
-				bool distortionChanged = ImGui::Checkbox("Enabled##Distortion", &distortion.enabled);
+				bool distortionChanged = ImGui::Checkbox(KCE::EditorWidgets::Property("Enabled##Distortion"), &distortion.enabled);
 				const char* distortionModes[] = { "Normal Map", "Radial" };
 				int distortionMode = static_cast<int>(distortion.mode);
-				if (ImGui::Combo("Mode##Distortion", &distortionMode, distortionModes, IM_ARRAYSIZE(distortionModes)))
+				if (ImGui::Combo(KCE::EditorWidgets::Property("Mode##Distortion"), &distortionMode, distortionModes, IM_ARRAYSIZE(distortionModes)))
 				{
 					distortion.mode = static_cast<DistortionMode>(distortionMode);
 					distortionChanged = true;
 				}
-				distortionChanged |= ImGui::DragFloat("Strength##Distortion", &distortion.strength, 0.001f, -kDistortionMaxStrength, kDistortionMaxStrength, "%.3f");
+				distortionChanged |= ImGui::DragFloat(KCE::EditorWidgets::Property("Strength##Distortion"), &distortion.strength, 0.001f, -kDistortionMaxStrength, kDistortionMaxStrength, "%.3f");
 				if (distortionChanged) renderer->SetDistortionSettings(distortion);
 				if (distortion.mode == DistortionMode::NormalMap)
 				{
@@ -3070,25 +3093,25 @@ void ParticleEditor::DrawRendererPanel()
 
 				ImGui::SeparatorText("Dissolve");
 				DissolveSettings dissolve = renderer->GetDissolveSettings();
-				bool dissolveChanged = ImGui::Checkbox("Enabled##Dissolve", &dissolve.enabled);
-				dissolveChanged |= ImGui::SliderFloat("Start Age##Dissolve", &dissolve.startAge, 0.0f, 1.0f);
-				dissolveChanged |= ImGui::SliderFloat("End Age##Dissolve", &dissolve.endAge, 0.0f, 1.0f);
-				dissolveChanged |= ImGui::SliderFloat("Edge Width##Dissolve", &dissolve.edgeWidth, 0.0f, kDissolveMaxEdgeWidth);
+				bool dissolveChanged = ImGui::Checkbox(KCE::EditorWidgets::Property("Enabled##Dissolve"), &dissolve.enabled);
+				dissolveChanged |= ImGui::SliderFloat(KCE::EditorWidgets::Property("Start Age##Dissolve"), &dissolve.startAge, 0.0f, 1.0f);
+				dissolveChanged |= ImGui::SliderFloat(KCE::EditorWidgets::Property("End Age##Dissolve"), &dissolve.endAge, 0.0f, 1.0f);
+				dissolveChanged |= ImGui::SliderFloat(KCE::EditorWidgets::Property("Edge Width##Dissolve"), &dissolve.edgeWidth, 0.0f, kDissolveMaxEdgeWidth);
 				float dissolveEdgeColor[3] = { dissolve.edgeColor.x, dissolve.edgeColor.y, dissolve.edgeColor.z };
-				if (ImGui::ColorEdit3("Edge Color##Dissolve", dissolveEdgeColor, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float))
+				if (ImGui::ColorEdit3(KCE::EditorWidgets::Property("Edge Color##Dissolve"), dissolveEdgeColor, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float))
 				{
 					dissolve.edgeColor = { dissolveEdgeColor[0], dissolveEdgeColor[1], dissolveEdgeColor[2] };
 					dissolveChanged = true;
 				}
-				dissolveChanged |= ImGui::DragFloat("Edge Intensity##Dissolve", &dissolve.edgeIntensity, 0.05f, 0.0f, kDissolveMaxEdgeIntensity);
-				dissolveChanged |= ImGui::DragFloat("Noise Scale##Dissolve", &dissolve.noiseScale, 0.05f, kDissolveMinNoiseScale, kDissolveMaxNoiseScale);
-				dissolveChanged |= ImGui::Checkbox("Random Offset##Dissolve", &dissolve.randomOffset);
+				dissolveChanged |= ImGui::DragFloat(KCE::EditorWidgets::Property("Edge Intensity##Dissolve"), &dissolve.edgeIntensity, 0.05f, 0.0f, kDissolveMaxEdgeIntensity);
+				dissolveChanged |= ImGui::DragFloat(KCE::EditorWidgets::Property("Noise Scale##Dissolve"), &dissolve.noiseScale, 0.05f, kDissolveMinNoiseScale, kDissolveMaxNoiseScale);
+				dissolveChanged |= ImGui::Checkbox(KCE::EditorWidgets::Property("Random Offset##Dissolve"), &dissolve.randomOffset);
 				if (dissolveChanged) renderer->SetDissolveSettings(dissolve);
 
 				std::string noisePath = renderer->GetDissolveNoiseTexturePath();
 				char noisePathBuffer[512] = {};
 				strncpy_s(noisePathBuffer, noisePath.c_str(), _TRUNCATE);
-				if (ImGui::InputText("Noise Texture##Dissolve", noisePathBuffer, sizeof(noisePathBuffer), ImGuiInputTextFlags_EnterReturnsTrue))
+				if (ImGui::InputText(KCE::EditorWidgets::Property("Noise Texture##Dissolve"), noisePathBuffer, sizeof(noisePathBuffer), ImGuiInputTextFlags_EnterReturnsTrue))
 				{
 					renderer->SetDissolveNoiseTexture(noisePathBuffer);
 				}
@@ -3096,9 +3119,9 @@ void ParticleEditor::DrawRendererPanel()
 
 				ImGui::SeparatorText("UV Scroll");
 				UvScrollSettings scroll = renderer->GetUvScrollSettings();
-				bool scrollChanged = ImGui::Checkbox("Enabled##UvScroll", &scroll.enabled);
+				bool scrollChanged = ImGui::Checkbox(KCE::EditorWidgets::Property("Enabled##UvScroll"), &scroll.enabled);
 				float scrollSpeed[2] = { scroll.speedU, scroll.speedV };
-				if (ImGui::DragFloat2("Speed (loops per lifetime)##UvScroll", scrollSpeed, 0.01f, -kUvScrollMaxSpeed, kUvScrollMaxSpeed))
+				if (ImGui::DragFloat2(KCE::EditorWidgets::Property("Speed (loops per lifetime)##UvScroll"), scrollSpeed, 0.01f, -kUvScrollMaxSpeed, kUvScrollMaxSpeed))
 				{
 					scroll.speedU = scrollSpeed[0];
 					scroll.speedV = scrollSpeed[1];
@@ -3109,15 +3132,15 @@ void ParticleEditor::DrawRendererPanel()
 
 				ImGui::SeparatorText("Color Ramp");
 				ColorRampSettings ramp = renderer->GetColorRampSettings();
-				bool rampChanged = ImGui::Checkbox("Enabled##ColorRamp", &ramp.enabled);
+				bool rampChanged = ImGui::Checkbox(KCE::EditorWidgets::Property("Enabled##ColorRamp"), &ramp.enabled);
 				const char* rampModes[] = { "Multiply", "Replace" };
 				int rampMode = static_cast<int>(ramp.mode);
-				if (ImGui::Combo("Mode##ColorRamp", &rampMode, rampModes, IM_ARRAYSIZE(rampModes)))
+				if (ImGui::Combo(KCE::EditorWidgets::Property("Mode##ColorRamp"), &rampMode, rampModes, IM_ARRAYSIZE(rampModes)))
 				{
 					ramp.mode = static_cast<ColorRampMode>(rampMode);
 					rampChanged = true;
 				}
-				rampChanged |= ImGui::SliderFloat("Strength##ColorRamp", &ramp.strength, 0.0f, 1.0f);
+				rampChanged |= ImGui::SliderFloat(KCE::EditorWidgets::Property("Strength##ColorRamp"), &ramp.strength, 0.0f, 1.0f);
 				if (rampChanged) renderer->SetColorRampSettings(ramp);
 
 				std::string selectedRamp;
@@ -3136,7 +3159,7 @@ void ParticleEditor::DrawRendererPanel()
 
 				// ティントカラー
 				Vector4 tintColor = spriteRenderer->GetTintColor();
-				if (ImGui::ColorEdit4("Tint Color##Sprite", &tintColor.x))
+				if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("Tint Color##Sprite"), &tintColor.x))
 				{
 					spriteRenderer->SetTintColor(tintColor);
 				}
@@ -3149,14 +3172,14 @@ void ParticleEditor::DrawRendererPanel()
 
 				// トレイル幅
 				float width = trailRenderer->GetTrailWidth();
-				if (ImGui::DragFloat("Trail Width", &width, 0.01f, 0.01f, 10.0f))
+				if (ImGui::DragFloat(KCE::EditorWidgets::Property("Trail Width"), &width, 0.01f, 0.01f, 10.0f))
 				{
 					trailRenderer->SetTrailWidth(width);
 				}
 
 				// トレイル寿命
 				float trailLifetime = trailRenderer->GetTrailLifetime();
-				if (ImGui::DragFloat("Trail Lifetime", &trailLifetime, 0.1f, 0.1f, 10.0f))
+				if (ImGui::DragFloat(KCE::EditorWidgets::Property("Trail Lifetime"), &trailLifetime, 0.1f, 0.1f, 10.0f))
 				{
 					trailRenderer->SetTrailLifetime(trailLifetime);
 				}
@@ -3164,7 +3187,7 @@ void ParticleEditor::DrawRendererPanel()
 
 				// 記録間隔
 				float recordInterval = trailRenderer->GetRecordInterval();
-				if (ImGui::DragFloat("Record Interval", &recordInterval, 0.001f, 0.001f, 0.1f))
+				if (ImGui::DragFloat(KCE::EditorWidgets::Property("Record Interval"), &recordInterval, 0.001f, 0.001f, 0.1f))
 				{
 					trailRenderer->SetRecordInterval(recordInterval);
 				}
@@ -3172,7 +3195,7 @@ void ParticleEditor::DrawRendererPanel()
 
 				// 最小セグメント距離
 				float minDist = trailRenderer->GetMinSegmentDistance();
-				if (ImGui::DragFloat("Min Segment Distance", &minDist, 0.01f, 0.01f, 1.0f))
+				if (ImGui::DragFloat(KCE::EditorWidgets::Property("Min Segment Distance"), &minDist, 0.01f, 0.01f, 1.0f))
 				{
 					trailRenderer->SetMinSegmentDistance(minDist);
 				}
@@ -3180,7 +3203,7 @@ void ParticleEditor::DrawRendererPanel()
 				// テクスチャモード
 				const char* textureModes[] = { "Stretch", "Tile" };
 				int texMode = static_cast<int>(trailRenderer->GetTextureMode());
-				if (ImGui::Combo("Texture Mode", &texMode, textureModes, 2))
+				if (ImGui::Combo(KCE::EditorWidgets::Property("Texture Mode"), &texMode, textureModes, 2))
 				{
 					trailRenderer->SetTextureMode(static_cast<RibbonTextureMode>(texMode));
 				}
@@ -3189,7 +3212,7 @@ void ParticleEditor::DrawRendererPanel()
 				if (trailRenderer->GetTextureMode() == RibbonTextureMode::Tile)
 				{
 					float tileScale = trailRenderer->GetTileScale();
-					if (ImGui::DragFloat("Tile Scale", &tileScale, 0.1f, 0.1f, 100.0f))
+					if (ImGui::DragFloat(KCE::EditorWidgets::Property("Tile Scale"), &tileScale, 0.1f, 0.1f, 100.0f))
 					{
 						trailRenderer->SetTileScale(tileScale);
 					}
@@ -3200,7 +3223,7 @@ void ParticleEditor::DrawRendererPanel()
 
 				// 幅フェード
 				bool widthFade = trailRenderer->GetWidthFade();
-				if (ImGui::Checkbox("Width Fade", &widthFade))
+				if (ImGui::Checkbox(KCE::EditorWidgets::Property("Width Fade"), &widthFade))
 				{
 					trailRenderer->SetWidthFade(widthFade);
 				}
@@ -3208,7 +3231,7 @@ void ParticleEditor::DrawRendererPanel()
 
 				// アルファフェード
 				bool alphaFade = trailRenderer->GetAlphaFade();
-				if (ImGui::Checkbox("Alpha Fade", &alphaFade))
+				if (ImGui::Checkbox(KCE::EditorWidgets::Property("Alpha Fade"), &alphaFade))
 				{
 					trailRenderer->SetAlphaFade(alphaFade);
 				}
@@ -3216,7 +3239,7 @@ void ParticleEditor::DrawRendererPanel()
 
 				// ビルボード設定
 				bool billboard = trailRenderer->GetBillboard();
-				if (ImGui::Checkbox("Billboard", &billboard))
+				if (ImGui::Checkbox(KCE::EditorWidgets::Property("Billboard"), &billboard))
 				{
 					trailRenderer->SetBillboard(billboard);
 				}
@@ -3227,7 +3250,7 @@ void ParticleEditor::DrawRendererPanel()
 
 				// ティントカラー
 				Vector4 tintColor = trailRenderer->GetTintColor();
-				if (ImGui::ColorEdit4("Tint Color##Trail", &tintColor.x))
+				if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("Tint Color##Trail"), &tintColor.x))
 				{
 					trailRenderer->SetTintColor(tintColor);
 				}
@@ -3243,7 +3266,7 @@ void ParticleEditor::DrawRendererPanel()
 				PrimitiveOptions options = meshRenderer->GetOptions();
 				bool optionsChanged = false;
 
-				if (ImGui::Combo("Primitive", &primType, primitiveTypes, 10))
+				if (ImGui::Combo(KCE::EditorWidgets::Property("Primitive"), &primType, primitiveTypes, 10))
 				{
 					meshRenderer->SetPrimitive(static_cast<PrimitiveType>(primType), options);
 				}
@@ -3255,7 +3278,7 @@ void ParticleEditor::DrawRendererPanel()
 				if (currentType != PrimitiveType::Plane && currentType != PrimitiveType::Cube)
 				{
 					int segments = static_cast<int>(options.segments);
-					if (ImGui::SliderInt("Segments", &segments, 4, 64))
+					if (ImGui::SliderInt(KCE::EditorWidgets::Property("Segments"), &segments, 4, 64))
 					{
 						options.segments = static_cast<uint32_t>(segments);
 						optionsChanged = true;
@@ -3266,7 +3289,7 @@ void ParticleEditor::DrawRendererPanel()
 				if (currentType == PrimitiveType::Sphere)
 				{
 					int rings = static_cast<int>(options.rings);
-					if (ImGui::SliderInt("Rings", &rings, 4, 32))
+					if (ImGui::SliderInt(KCE::EditorWidgets::Property("Rings"), &rings, 4, 32))
 					{
 						options.rings = static_cast<uint32_t>(rings);
 						optionsChanged = true;
@@ -3276,11 +3299,11 @@ void ParticleEditor::DrawRendererPanel()
 				// Inner/Outer Radius (Ring, Star, Torus)
 				if (currentType == PrimitiveType::Ring || currentType == PrimitiveType::Star)
 				{
-					if (ImGui::DragFloat("Inner Radius", &options.innerRadius, 0.01f, 0.0f, 1.0f))
+					if (ImGui::DragFloat(KCE::EditorWidgets::Property("Inner Radius"), &options.innerRadius, 0.01f, 0.0f, 1.0f))
 					{
 						optionsChanged = true;
 					}
-					if (ImGui::DragFloat("Outer Radius", &options.outerRadius, 0.01f, 0.1f, 2.0f))
+					if (ImGui::DragFloat(KCE::EditorWidgets::Property("Outer Radius"), &options.outerRadius, 0.01f, 0.1f, 2.0f))
 					{
 						optionsChanged = true;
 					}
@@ -3289,7 +3312,7 @@ void ParticleEditor::DrawRendererPanel()
 				// Tube Radius (Torus)
 				if (currentType == PrimitiveType::Torus)
 				{
-					if (ImGui::DragFloat("Tube Radius", &options.tubeRadius, 0.01f, 0.05f, 0.5f))
+					if (ImGui::DragFloat(KCE::EditorWidgets::Property("Tube Radius"), &options.tubeRadius, 0.01f, 0.05f, 0.5f))
 					{
 						optionsChanged = true;
 					}
@@ -3299,7 +3322,7 @@ void ParticleEditor::DrawRendererPanel()
 				if (currentType == PrimitiveType::Star)
 				{
 					int points = static_cast<int>(options.points);
-					if (ImGui::SliderInt("Points", &points, 3, 12))
+					if (ImGui::SliderInt(KCE::EditorWidgets::Property("Points"), &points, 3, 12))
 					{
 						options.points = static_cast<uint32_t>(points);
 						optionsChanged = true;
@@ -3309,7 +3332,7 @@ void ParticleEditor::DrawRendererPanel()
 				// Turns (Spiral)
 				if (currentType == PrimitiveType::Spiral)
 				{
-					if (ImGui::DragFloat("Turns", &options.turns, 0.1f, 0.5f, 10.0f))
+					if (ImGui::DragFloat(KCE::EditorWidgets::Property("Turns"), &options.turns, 0.1f, 0.5f, 10.0f))
 					{
 						optionsChanged = true;
 					}
@@ -3318,7 +3341,7 @@ void ParticleEditor::DrawRendererPanel()
 				// Caps (Cylinder, Cone)
 				if (currentType == PrimitiveType::Cylinder || currentType == PrimitiveType::Cone)
 				{
-					if (ImGui::Checkbox("With Caps", &options.withCaps))
+					if (ImGui::Checkbox(KCE::EditorWidgets::Property("With Caps"), &options.withCaps))
 					{
 						optionsChanged = true;
 					}
@@ -3327,7 +3350,7 @@ void ParticleEditor::DrawRendererPanel()
 				// Double Sided (Plane)
 				if (currentType == PrimitiveType::Plane)
 				{
-					if (ImGui::Checkbox("Double Sided", &options.doubleSided))
+					if (ImGui::Checkbox(KCE::EditorWidgets::Property("Double Sided"), &options.doubleSided))
 					{
 						optionsChanged = true;
 					}
@@ -3336,7 +3359,7 @@ void ParticleEditor::DrawRendererPanel()
 				// Cube Options
 				if (currentType == PrimitiveType::Cube)
 				{
-					if (ImGui::DragFloat3("Size (XYZ)", &options.cubeSize.x, 0.01f, 0.0f, 100.0f))
+					if (ImGui::DragFloat3(KCE::EditorWidgets::Property("Size (XYZ)"), &options.cubeSize.x, 0.01f, 0.0f, 100.0f))
 					{
 						optionsChanged = true;
 					}
@@ -3363,21 +3386,21 @@ void ParticleEditor::DrawRendererPanel()
 				}
 
 				float scale = meshRenderer->GetScale();
-				if (ImGui::DragFloat("Scale", &scale, 0.01f, 0.01f, 10.0f))
+				if (ImGui::DragFloat(KCE::EditorWidgets::Property("Scale"), &scale, 0.01f, 0.01f, 10.0f))
 				{
 					meshRenderer->SetScale(scale);
 				}
 
 				// ビルボード設定
 				bool useBillboard = meshRenderer->GetBillboard();
-				if (ImGui::Checkbox("Billboard", &useBillboard))
+				if (ImGui::Checkbox(KCE::EditorWidgets::Property("Billboard"), &useBillboard))
 				{
 					meshRenderer->SetBillboard(useBillboard);
 				}
 
 				// ティントカラー
 				Vector4 tintColor = meshRenderer->GetTintColor();
-				if (ImGui::ColorEdit4("Tint Color", &tintColor.x))
+				if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("Tint Color"), &tintColor.x))
 				{
 					meshRenderer->SetTintColor(tintColor);
 				}
@@ -3939,8 +3962,8 @@ void ParticleEditor::DrawSceneInspector(const std::string& name)
 	ImGui::TextWrapped("%s", entry->path.c_str());
 	ParticleManager* scene = ParticleManager::GetInstance();
 	ParticleEffect* effect = scene->GetEffect(entry->name);
-	if (ImGui::DragFloat3("位置", &entry->position.x, entry->screenSpace ? 1.0f : 0.1f) && effect) effect->SetPosition(entry->position);
-	ImGui::Checkbox("ループ", &entry->loop);
+	if (ImGui::DragFloat3(KCE::EditorWidgets::Property("位置"), &entry->position.x, entry->screenSpace ? 1.0f : 0.1f) && effect) effect->SetPosition(entry->position);
+	ImGui::Checkbox(KCE::EditorWidgets::Property("ループ"), &entry->loop);
 	if (ImGui::Button("最初から再生") && effect) effect->Play();
 	ImGui::SameLine();
 	if (ImGui::Button("ファイルを読み直す")) SpawnSceneEffect(*entry);

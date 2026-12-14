@@ -1,4 +1,5 @@
 #include "CameraManager.h"
+#include "manager/editor/EditorWidgets.h"
 #include <algorithm>
 #include <iostream>
 
@@ -339,20 +340,20 @@ void CameraManager::DrawInspectorImGui(const SelectionItem& item)
 	}
 
 	bool debugLineVisible = IsDebugLineVisible(item.name);
-	if (ImGui::Checkbox("視錐台を表示", &debugLineVisible))
+	if (ImGui::Checkbox(KCE::EditorWidgets::Property("視錐台を表示"), &debugLineVisible))
 	{
 		SetDebugLineVisible(item.name, debugLineVisible);
 	}
 
 	// 触ったときだけ書き戻す。毎フレーム書くと、シーケンサーがクォータニオンで回したカメラをオイラー角に戻してしまう
 	Vector3 cameraPosition = camera->GetTranslate();
-	if (ImGui::DragFloat3("位置", &cameraPosition.x, 0.1f))
+	if (ImGui::DragFloat3(KCE::EditorWidgets::Property("位置"), &cameraPosition.x, 0.1f))
 	{
 		camera->SetTranslate(cameraPosition);
 	}
 	// クォータニオンで回っているカメラ（ギズモ・シーケンス）は GetRotate が古いままなので、クォータニオンから出す
 	Vector3 cameraRotate = camera->GetRotateQuaternion().ToEuler();
-	if (ImGui::DragFloat3("回転", &cameraRotate.x, 0.01f, -3.14f, 3.14f))
+	if (ImGui::DragFloat3(KCE::EditorWidgets::Property("回転"), &cameraRotate.x, 0.01f, -3.14f, 3.14f))
 	{
 		camera->SetRotate(cameraRotate);
 	}
@@ -382,7 +383,7 @@ void CameraManager::DrawInspectorImGui(const SelectionItem& item)
 
 void CameraManager::DrawSettingsImGui()
 {
-	ImGui::Checkbox("デバッグラインを表示", &drawDebugLines_);
+	ImGui::Checkbox(KCE::EditorWidgets::Property("デバッグラインを表示"), &drawDebugLines_);
 }
 #endif
 } // namespace KCE

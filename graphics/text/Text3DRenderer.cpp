@@ -1,4 +1,5 @@
 #include "graphics/text/Text3DRenderer.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cstring>
@@ -322,28 +323,28 @@ void Text3DRenderer::DrawInspectorImGui(const SelectionItem& item)
 	finishEdit(beforeText, beforeParams);
 	TextMesh3D::Params& params = mesh->GetParams();
 	beforeText = mesh->GetText(); beforeParams = params;
-	ImGui::DragFloat3("位置", &params.position.x, kDragSpeed);
+	ImGui::DragFloat3(KCE::EditorWidgets::Property("位置"), &params.position.x, kDragSpeed);
 	finishEdit(beforeText, beforeParams);
 	beforeText = mesh->GetText(); beforeParams = params;
-	ImGui::DragFloat("大きさ", &params.size, kDragSpeed * 0.1f, 0.01f, 100.0f);
+	ImGui::DragFloat(KCE::EditorWidgets::Property("大きさ"), &params.size, kDragSpeed * 0.1f, 0.01f, 100.0f);
 	finishEdit(beforeText, beforeParams);
 	beforeText = mesh->GetText(); beforeParams = params;
-	ImGui::ColorEdit4("色", &params.color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
+	ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &params.color.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
 	finishEdit(beforeText, beforeParams);
 	const float charCount = static_cast<float>(mesh->GetCharCount());
 	float reveal = (std::min)(params.reveal, charCount);
 	beforeText = mesh->GetText(); beforeParams = params;
-	if (ImGui::SliderFloat("表示量", &reveal, 0.0f, charCount, "%.2f"))
+	if (ImGui::SliderFloat(KCE::EditorWidgets::Property("表示量"), &reveal, 0.0f, charCount, "%.2f"))
 	{
 		params.reveal = reveal;
 	}
 	finishEdit(beforeText, beforeParams);
 	beforeText = mesh->GetText(); beforeParams = params;
-	ImGui::SliderFloat("退場量", &params.exit, 0.0f, charCount, "%.2f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("退場量"), &params.exit, 0.0f, charCount, "%.2f");
 	finishEdit(beforeText, beforeParams);
 	int style = static_cast<int>(params.style);
 	beforeText = mesh->GetText(); beforeParams = params;
-	if (ImGui::Combo("出方", &style, "フェード\0落下\0回転\0ポップ\0"))
+	if (ImGui::Combo(KCE::EditorWidgets::Property("出方"), &style, "フェード\0落下\0回転\0ポップ\0"))
 	{
 		params.style = static_cast<TextAppearStyle>(style);
 	}

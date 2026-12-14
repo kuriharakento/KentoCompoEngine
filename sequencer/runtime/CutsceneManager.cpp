@@ -1,4 +1,5 @@
 #include "sequencer/runtime/CutsceneManager.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 
@@ -426,7 +427,7 @@ void CutsceneManager::DrawImGui()
 
 	char pathBuffer[256];
 	std::snprintf(pathBuffer, sizeof(pathBuffer), "%s", debugPath_.c_str());
-	if (ImGui::InputText("シーケンス", pathBuffer, sizeof(pathBuffer)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("シーケンス"), pathBuffer, sizeof(pathBuffer)))
 	{
 		debugPath_ = pathBuffer;
 	}

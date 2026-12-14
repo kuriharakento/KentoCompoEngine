@@ -84,7 +84,7 @@ public:
 	 */
 	void RegisterHierarchySection(void* owner, const std::string& name, std::function<void()> draw);
 	/**
-	 * @brief 「ゲーム」窓の区画を登録する。区画は登録順に折りたたみ見出しで並ぶ。
+	 * @brief 「ゲーム」窓の区画を登録する。区画は左の一覧に登録順で並び、選んだ中身を右に出す。
 	 * @details ゲーム固有の調整や確認をここに集める。区画が1つも無い間は窓を出さない
 	 */
 	void RegisterGameSection(void* owner, const std::string& name, std::function<void()> draw);
@@ -230,7 +230,7 @@ private:
 	void DrawHierarchy();
 	/** @brief 1つの Inspector に、今の選択に合った中身を描く。 */
 	void DrawInspector();
-	/** @brief 「ゲーム」窓に、登録された区画を並べて描く。 */
+	/** @brief 「ゲーム」窓の、左に一覧、右に選んだ区画を描く。 */
 	void DrawGameWindow();
 	/** @brief 左に一覧、右に中身の Settings を描く。 */
 	void DrawSettings();
@@ -265,6 +265,7 @@ private:
 	// GetDockWindowNames の結果。呼ぶたびに作り直すが、領域は使い回す
 	std::array<std::vector<std::string>, kEditorDockCount> dockWindowNames_;
 	std::string selectedSettingsPage_;
+	std::string selectedGameSection_;	//!< 「ゲーム」窓で選んでいる区画
 	std::array<char, 128> settingsFilter_{};
 	std::array<char, 128> hierarchyFilter_{};
 	float uiScale_ = 1.0f;

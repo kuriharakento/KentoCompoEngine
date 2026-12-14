@@ -1,4 +1,5 @@
 #include "JsonEditorImGuiUtils.h"
+#include "manager/editor/EditorWidgets.h"
 
 namespace KCE
 {
@@ -35,11 +36,11 @@ void DrawImGuiForTransform(const std::string& name, Transform* value)
 {
 	ImGui::Text("%s", name.c_str());
 	// 位置は標準速度
-	ImGui::DragFloat3("Translate", &value->translate.x, kDragSpeed);
+	ImGui::DragFloat3(KCE::EditorWidgets::Property("Translate"), &value->translate.x, kDragSpeed);
 	// 回転は細かい調整が必要
-	ImGui::DragFloat3("Rotate", &value->rotate.x, kRotationDragSpeed);
+	ImGui::DragFloat3(KCE::EditorWidgets::Property("Rotate"), &value->rotate.x, kRotationDragSpeed);
 	// スケールは標準速度
-	ImGui::DragFloat3("Scale", &value->scale.x, kDragSpeed);
+	ImGui::DragFloat3(KCE::EditorWidgets::Property("Scale"), &value->scale.x, kDragSpeed);
 }
 
 void DrawImGuiForVector3Vector(const std::string& name, std::vector<Vector3>* value)
@@ -77,9 +78,9 @@ void DrawImGuiForTransformVector(const std::string& name, std::vector<Transform>
 		ImGui::PushID(static_cast<int>(i));
 		if (ImGui::TreeNode(headerLabel.c_str()))
 		{
-			ImGui::DragFloat3("Translate", &(*value)[i].translate.x, kDragSpeed);
-			ImGui::DragFloat3("Rotate", &(*value)[i].rotate.x, kRotationDragSpeed);
-			ImGui::DragFloat3("Scale", &(*value)[i].scale.x, kDragSpeed);
+			ImGui::DragFloat3(KCE::EditorWidgets::Property("Translate"), &(*value)[i].translate.x, kDragSpeed);
+			ImGui::DragFloat3(KCE::EditorWidgets::Property("Rotate"), &(*value)[i].rotate.x, kRotationDragSpeed);
+			ImGui::DragFloat3(KCE::EditorWidgets::Property("Scale"), &(*value)[i].scale.x, kDragSpeed);
 			ImGui::TreePop();
 		}
 		ImGui::PopID();

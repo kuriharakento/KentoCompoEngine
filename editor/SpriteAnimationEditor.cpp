@@ -1,4 +1,5 @@
 #include "SpriteAnimationEditor.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -321,7 +322,7 @@ void SpriteAnimationEditor::DrawToolbar()
 		ImGui::DragFloat2("位置", previewPosition_.data(), kPreviewPositionDragSpeed);
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(kToolbarItemWidth);
-		ImGui::DragFloat("倍率", &previewScale_, kPreviewScaleDragSpeed, kPreviewScaleMin, kPreviewScaleMax, "%.2f");
+		ImGui::DragFloat(KCE::EditorWidgets::Property("倍率"), &previewScale_, kPreviewScaleDragSpeed, kPreviewScaleMin, kPreviewScaleMax, "%.2f");
 	}
 }
 
@@ -366,14 +367,14 @@ void SpriteAnimationEditor::DrawKeyInspector()
 	ImGui::Text("キー %d", selectedKey_ + 1);
 
 	float time = clip_.GetKeys()[index].time;
-	if (ImGui::DragFloat("時刻 (s)", &time, kDragTimeSpeed, 0.0f, 0.0f, "%.2f"))
+	if (ImGui::DragFloat(KCE::EditorWidgets::Property("時刻 (s)"), &time, kDragTimeSpeed, 0.0f, 0.0f, "%.2f"))
 	{
 		selectedKey_ = static_cast<int>(clip_.MoveKey(index, time));
 	}
 
 	// 次のキーまでの長さ（最後のキーなら自分の表示時間）。変えると後ろのキーがずれる
 	float displayDuration = clip_.GetKeyDisplayDuration(static_cast<size_t>(selectedKey_));
-	if (ImGui::DragFloat("表示時間 (s)", &displayDuration, kDragTimeSpeed, kSpriteAnimationMinKeyDuration, kMaxKeyDuration, "%.2f"))
+	if (ImGui::DragFloat(KCE::EditorWidgets::Property("表示時間 (s)"), &displayDuration, kDragTimeSpeed, kSpriteAnimationMinKeyDuration, kMaxKeyDuration, "%.2f"))
 	{
 		clip_.SetKeyDuration(static_cast<size_t>(selectedKey_), displayDuration);
 	}

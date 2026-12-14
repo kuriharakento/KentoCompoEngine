@@ -1,4 +1,5 @@
 #include "input/SensorInput.h"
+#include "manager/editor/EditorWidgets.h"
 #include "base/Logger.h"
 #include "input/SerialPort.h"
 #include <algorithm>
@@ -411,8 +412,8 @@ namespace KCE
 		{
 			strncpy_s(portBuffer, portName_.c_str(), _TRUNCATE);
 		}
-		ImGui::InputText("ポート", portBuffer, sizeof(portBuffer));
-		ImGui::InputInt("通信速度", &baudRate_);
+		ImGui::InputText(KCE::EditorWidgets::Property("ポート"), portBuffer, sizeof(portBuffer));
+		ImGui::InputInt(KCE::EditorWidgets::Property("通信速度"), &baudRate_);
 		if (ImGui::Button("接続"))
 		{
 			Connect(portBuffer, static_cast<uint32_t>((std::max)(baudRate_, 1)));

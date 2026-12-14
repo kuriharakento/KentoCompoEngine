@@ -1,4 +1,5 @@
 #include "LightManager.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <numbers>
@@ -660,10 +661,10 @@ void LightManager::DrawImGui()
 {
 #ifdef USE_IMGUI
 	ImGui::SeparatorText("デバッグ表示");
-	ImGui::Checkbox("ディレクショナルライト", &showDirectionalLightDebug_);
-	ImGui::Checkbox("ポイントライト", &showPointLightDebug_);
-	ImGui::Checkbox("スポットライト", &showSpotLightDebug_);
-	ImGui::Checkbox("選んでいるライトだけ", &showSelectedLightOnly_);
+	ImGui::Checkbox(KCE::EditorWidgets::Property("ディレクショナルライト"), &showDirectionalLightDebug_);
+	ImGui::Checkbox(KCE::EditorWidgets::Property("ポイントライト"), &showPointLightDebug_);
+	ImGui::Checkbox(KCE::EditorWidgets::Property("スポットライト"), &showSpotLightDebug_);
+	ImGui::Checkbox(KCE::EditorWidgets::Property("選んでいるライトだけ"), &showSelectedLightOnly_);
 
 	if (ImGui::BeginTabBar("LightTabs"))
 	{
@@ -697,10 +698,10 @@ void LightManager::DrawImGui()
 			static int currentEasingIndex = 0;
 
 			// イージングの時間
-			ImGui::DragFloat("イージング時間", &duration_, 0.1f, 0.0f, 10.0f);
+			ImGui::DragFloat(KCE::EditorWidgets::Property("イージング時間"), &duration_, 0.1f, 0.0f, 10.0f);
 
 			// イージング関数の選択
-			if (ImGui::Combo("イージング関数", &currentEasingIndex, easingOptions, IM_ARRAYSIZE(easingOptions))) {
+			if (ImGui::Combo(KCE::EditorWidgets::Property("イージング関数"), &currentEasingIndex, easingOptions, IM_ARRAYSIZE(easingOptions))) {
 				switch (currentEasingIndex) {
 				case 0: pEasingFunc_ = EaseInSine<float>; break;
 				case 1: pEasingFunc_ = EaseOutSine<float>; break;
@@ -764,9 +765,9 @@ void LightManager::DrawImGui()
 				}
 			}
 			// 開始色
-			ImGui::ColorEdit4("開始色", &startPointLightColor_.x);
+			ImGui::ColorEdit4(KCE::EditorWidgets::Property("開始色"), &startPointLightColor_.x);
 			// 終了色
-			ImGui::ColorEdit4("終了色", &endPointLightColor_.x);
+			ImGui::ColorEdit4(KCE::EditorWidgets::Property("終了色"), &endPointLightColor_.x);
 
 			// 1つずつの設定は Hierarchy で選んで Inspector で直す
 			ImGui::EndTabItem();
@@ -802,9 +803,9 @@ void LightManager::DrawImGui()
 				}
 			}
 			// 開始色
-			ImGui::ColorEdit4("開始色", &startSpotLightColor_.x);
+			ImGui::ColorEdit4(KCE::EditorWidgets::Property("開始色"), &startSpotLightColor_.x);
 			// 終了色
-			ImGui::ColorEdit4("終了色", &endSpotLightColor_.x);
+			ImGui::ColorEdit4(KCE::EditorWidgets::Property("終了色"), &endSpotLightColor_.x);
 
 			// 1つずつの設定は Hierarchy で選んで Inspector で直す
 			ImGui::EndTabItem();
@@ -863,15 +864,15 @@ void LightManager::DrawInspectorImGui(const SelectionItem& item)
 	{
 	case SelectionLightType::Directional:
 		ImGui::SeparatorText("平行光源");
-		ImGui::ColorEdit4("色", &directionalLight_.color.x);
-		ImGui::DragFloat3("向き", &directionalLight_.direction.x, 0.05f, -1.0f, 1.0f);
+		ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &directionalLight_.color.x);
+		ImGui::DragFloat3(KCE::EditorWidgets::Property("向き"), &directionalLight_.direction.x, 0.05f, -1.0f, 1.0f);
 		if (ImGui::IsItemDeactivatedAfterEdit()) {
 			directionalLight_.direction = Vector3::Normalize(directionalLight_.direction);
 		}
-		ImGui::DragFloat("強さ", &directionalLight_.intensity, 0.05f, 0.0f, 10.0f);
-		ImGui::ColorEdit4("環境光の色", &directionalLight_.ambient.x);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &directionalLight_.intensity, 0.05f, 0.0f, 10.0f);
+		ImGui::ColorEdit4(KCE::EditorWidgets::Property("環境光の色"), &directionalLight_.ambient.x);
 		// 影が原因か切り分けるときに切る
-		ImGui::Checkbox("影を出す", &directionalShadowEnabled_);
+		ImGui::Checkbox(KCE::EditorWidgets::Property("影を出す"), &directionalShadowEnabled_);
 		break;
 
 	case SelectionLightType::Point:
@@ -885,11 +886,11 @@ void LightManager::DrawInspectorImGui(const SelectionItem& item)
 		}
 		GPUPointLight& light = it->second.gpuData;
 		ImGui::SeparatorText(item.name.c_str());
-		ImGui::ColorEdit4("色", &light.color.x);
-		ImGui::DragFloat3("位置", &light.position.x, 0.1f);
-		ImGui::DragFloat("強さ", &light.intensity, 0.1f, 0.0f,100.0f);
-		ImGui::DragFloat("半径", &light.radius, 0.1f, 0.0f,1000.0f);
-		ImGui::DragFloat("減衰", &light.decay, 0.1f, 0.0f,10.0f);
+		ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &light.color.x);
+		ImGui::DragFloat3(KCE::EditorWidgets::Property("位置"), &light.position.x, 0.1f);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &light.intensity, 0.1f, 0.0f,100.0f);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("半径"), &light.radius, 0.1f, 0.0f,1000.0f);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("減衰"), &light.decay, 0.1f, 0.0f,10.0f);
 		break;
 	}
 
@@ -903,15 +904,15 @@ void LightManager::DrawInspectorImGui(const SelectionItem& item)
 		}
 		GPUSpotLight& light = it->second.gpuData;
 		ImGui::SeparatorText(item.name.c_str());
-		ImGui::ColorEdit4("色", &light.color.x);
-		ImGui::DragFloat3("位置", &light.position.x, 0.1f);
-		ImGui::DragFloat3("向き", &light.direction.x, 0.01f, -1.0f, 1.0f);
-		ImGui::DragFloat("強さ", &light.intensity, 0.1f, 0.0f,100.0f);
-		ImGui::DragFloat("距離", &light.distance, 0.1f, 0.0f,1000.0f);
-		ImGui::DragFloat("角度 (cos)", &light.cosAngle, 0.01f, -3.14f, 3.14f);
-		ImGui::DragFloat("減衰", &light.decay, 0.1f, 0.0f,10.0f);
-		ImGui::DragFloat("減衰の開始角 (cos)", &light.cosFalloffStart, 0.01f, -3.14f, 3.14f);
-		ImGui::Checkbox("影を出す", &it->second.shadowEnabled);
+		ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &light.color.x);
+		ImGui::DragFloat3(KCE::EditorWidgets::Property("位置"), &light.position.x, 0.1f);
+		ImGui::DragFloat3(KCE::EditorWidgets::Property("向き"), &light.direction.x, 0.01f, -1.0f, 1.0f);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &light.intensity, 0.1f, 0.0f,100.0f);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("距離"), &light.distance, 0.1f, 0.0f,1000.0f);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("角度 (cos)"), &light.cosAngle, 0.01f, -3.14f, 3.14f);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("減衰"), &light.decay, 0.1f, 0.0f,10.0f);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("減衰の開始角 (cos)"), &light.cosFalloffStart, 0.01f, -3.14f, 3.14f);
+		ImGui::Checkbox(KCE::EditorWidgets::Property("影を出す"), &it->second.shadowEnabled);
 		break;
 	}
 

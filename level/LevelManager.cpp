@@ -1,4 +1,5 @@
 #include "level/LevelManager.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cctype>
@@ -351,7 +352,7 @@ void LevelManager::DrawStagePickerImGui()
 	}
 
 	// フォルダの中の Level を選んで読み込む
-	const bool fileHeaderOpen = ImGui::CollapsingHeader("ファイルから読み込む");
+	const bool fileHeaderOpen = KCE::EditorWidgets::BeginSection("ファイルから読み込む", false);
 	if (ImGui::IsItemToggledOpen())
 	{
 		stageFilesStale_ = true;
@@ -389,6 +390,7 @@ void LevelManager::DrawStagePickerImGui()
 			ImGui::PopID();
 		}
 		ImGui::EndChild();
+		KCE::EditorWidgets::EndSection();
 	}
 
 	// 新しいステージを作る。同じ名前のファイルがあれば、それを読み込む

@@ -1,4 +1,5 @@
 #include "graphics/pipeline/RenderProfiler.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cstring>
@@ -359,7 +360,7 @@ void RenderProfiler::RegisterDebugUI()
 
 void RenderProfiler::DrawImGui()
 {
-	ImGui::Checkbox("計測する", &enabled_);
+	ImGui::Checkbox(KCE::EditorWidgets::Property("計測する"), &enabled_);
 	// GameObject の視錐台カリング。切って比べられるように、描いた数・省いた数と並べる
 	if (GameObjectManager::HasInstance())
 	{
@@ -374,7 +375,7 @@ void RenderProfiler::DrawImGui()
 
 		// 同じモデルをまとめて1回で描く分。切って比べられるようにしておく
 		bool instancing = objects->IsInstancingEnabled();
-		if (ImGui::Checkbox("同じモデルをまとめて描く", &instancing))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("同じモデルをまとめて描く"), &instancing))
 		{
 			objects->SetInstancingEnabled(instancing);
 		}

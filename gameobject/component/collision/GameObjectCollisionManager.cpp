@@ -1,4 +1,5 @@
 #include "GameObjectCollisionManager.h"
+#include "manager/editor/EditorWidgets.h"
 #include <algorithm>
 #include <unordered_set>
 #include <limits>
@@ -759,7 +760,7 @@ void GameObjectCollisionManager::LogCollision(const std::string& phase, const Co
 void GameObjectCollisionManager::DrawImGui()
 {
 	ImGui::SeparatorText("コライダー");
-	if (ImGui::CollapsingHeader("一覧"))
+	if (KCE::EditorWidgets::BeginSection("一覧", false))
 	{
 		for (size_t i = 0; i < colliders_.size(); ++i)
 		{
@@ -775,6 +776,7 @@ void GameObjectCollisionManager::DrawImGui()
 				ImGui::Text("Collider %zu: [Invalid Owner]", i);
 			}
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
 	ImGui::SeparatorText("統計");

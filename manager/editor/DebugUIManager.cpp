@@ -477,15 +477,36 @@ void DebugUIManager::DrawGameWindow()
 	DockOnFirstOpen(kGameWindowName, EditorDock::Right);
 	if (ImGui::Begin(kGameWindowName))
 	{
+		// Settings と同じく、左に一覧、右に選んだ区画の中身。
+		// 選んでいた区画がシーンの切り替えで無くなっていたら、先頭を出す。覚えた名前は戻ってきたときのために残す
+		const HierarchySection* current = &gameSections_.front();
+		float listWidth = 0.0f;
 		for (const auto& section : gameSections_)
 		{
-			ImGui::PushID(section.name.c_str());
-			if (ImGui::CollapsingHeader(section.name.c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+			if (section.name == selectedGameSection_)
 			{
-				section.draw();
+				current = &section;
 			}
-			ImGui::PopID();
+			listWidth = (std::max)(listWidth, ImGui::CalcTextSize(section.name.c_str()).x);
 		}
+		listWidth += ImGui::GetStyle().WindowPadding.x * 2.0f + ImGui::GetStyle().ScrollbarSize;
+
+		ImGui::BeginChild("GameList", ImVec2(listWidth, 0.0f), true);
+		for (const auto& section : gameSections_)
+		{
+			if (ImGui::Selectable(section.name.c_str(), &section == current))
+			{
+				selectedGameSection_ = section.name;
+			}
+		}
+		ImGui::EndChild();
+		ImGui::SameLine();
+		ImGui::BeginChild("GameContent", ImVec2(0.0f, 0.0f), true);
+		// 区画ごとに ID を分けて、同じ名前の項目がぶつからないようにする
+		ImGui::PushID(current->name.c_str());
+		current->draw();
+		ImGui::PopID();
+		ImGui::EndChild();
 	}
 	ImGui::End();
 }

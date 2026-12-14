@@ -1,4 +1,5 @@
 ﻿#include "manager/graphics/ResourceManifest.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cctype>
@@ -969,7 +970,7 @@ void ResourceManifest::DrawTexturesTab()
 				ImGui::TextDisabled("未読み込み");
 			}
 			bool boot = row.bootIndex >= 0;
-			if (ImGui::Checkbox("起動時に読む", &boot)) { setBoot(file, boot); }
+			if (ImGui::Checkbox(KCE::EditorWidgets::Property("起動時に読む"), &boot)) { setBoot(file, boot); }
 			// 寿命は、表に載っている物だけ変えられる
 			const int bootIndexNow = FindManifestIndex(BuildManifestKeys(textures_), file.key, ToLower(file.name), fileKeys);
 			if (bootIndexNow >= 0)
@@ -977,7 +978,7 @@ void ResourceManifest::DrawTexturesTab()
 				TextureEntry& entry = textures_[static_cast<size_t>(bootIndexNow)];
 				int lifetimeIndex = entry.lifetime == ResourceLifetime::Resident ? 0 : 1;
 				ImGui::SetNextItemWidth(90.0f);
-				if (ImGui::Combo("寿命", &lifetimeIndex, kLifetimeItems, IM_ARRAYSIZE(kLifetimeItems)))
+				if (ImGui::Combo(KCE::EditorWidgets::Property("寿命"), &lifetimeIndex, kLifetimeItems, IM_ARRAYSIZE(kLifetimeItems)))
 				{
 					entry.lifetime = lifetimeIndex == 0 ? ResourceLifetime::Resident : ResourceLifetime::Scene;
 					dirty_ = true;
@@ -1171,7 +1172,7 @@ void ResourceManifest::DrawAudioTab()
 			ImGui::SameLine();
 			changed |= ImGui::Checkbox("ループ", &edited.loop);
 			ImGui::SetNextItemWidth(220.0f);
-			changed |= ImGui::SliderFloat("音量", &edited.volume, 0.0f, 1.0f, "%.2f");
+			changed |= ImGui::SliderFloat(KCE::EditorWidgets::Property("音量"), &edited.volume, 0.0f, 1.0f, "%.2f");
 
 			// 速度を変えるとピッチも一緒に変わる。半音でも指定できるよう、2つの目盛りを並べる
 			ImGui::SetNextItemWidth(220.0f);
@@ -1507,7 +1508,7 @@ void ResourceManifest::DrawModelsTab()
 			const ModelEntry* inManifest = findEntry(models_, row.name);
 			bool boot = inManifest != nullptr;
 			ImGui::BeginDisabled(!row.onDisk);
-			if (ImGui::Checkbox("起動時に読む", &boot))
+			if (ImGui::Checkbox(KCE::EditorWidgets::Property("起動時に読む"), &boot))
 			{
 				if (boot) { toggleOnName = row.name; }
 				else { removeName = row.name; }
@@ -1518,7 +1519,7 @@ void ResourceManifest::DrawModelsTab()
 			{
 				int lifetimeIndex = inManifest->lifetime == ResourceLifetime::Resident ? 0 : 1;
 				ImGui::SetNextItemWidth(90.0f);
-				if (ImGui::Combo("寿命", &lifetimeIndex, kLifetimeItems, IM_ARRAYSIZE(kLifetimeItems)))
+				if (ImGui::Combo(KCE::EditorWidgets::Property("寿命"), &lifetimeIndex, kLifetimeItems, IM_ARRAYSIZE(kLifetimeItems)))
 				{
 					for (ModelEntry& m : models_)
 					{

@@ -1,4 +1,5 @@
 #include "JsonEditableBase.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <fstream>
 #include <filesystem>
@@ -267,7 +268,7 @@ void JsonEditableBase::DrawOptions()
 	fileBuf[sizeof(fileBuf) - 1] = '\0';
 	
 	ImGui::PushItemWidth(250.0f);
-	if (ImGui::InputText("Target File Name", fileBuf, sizeof(fileBuf)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("Target File Name"), fileBuf, sizeof(fileBuf)))
 	{
 		fileName = fileBuf;
 	}

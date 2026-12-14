@@ -1,4 +1,5 @@
 #include "sequencer/track/SpriteTrack.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <cstdio>
 
@@ -159,7 +160,7 @@ bool SpriteTrack::DrawInspector(const BindingContext& ctx)
 
 	char nameBuffer[kNameBufferSize];
 	std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", targetName_.c_str());
-	if (ImGui::InputText("対象", nameBuffer, sizeof(nameBuffer)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("対象"), nameBuffer, sizeof(nameBuffer)))
 	{
 		targetName_ = nameBuffer;
 		changed = true;
@@ -170,7 +171,7 @@ bool SpriteTrack::DrawInspector(const BindingContext& ctx)
 	}
 
 	const SpriteLayer* layer = ctx.GetSpriteLayer();
-	if (layer && ImGui::BeginCombo("登録済み", targetName_.empty() ? "選ぶ..." : targetName_.c_str()))
+	if (layer && ImGui::BeginCombo(KCE::EditorWidgets::Property("登録済み"), targetName_.empty() ? "選ぶ..." : targetName_.c_str()))
 	{
 		layer->ForEachName([this, &changed](const std::string& name)
 		{

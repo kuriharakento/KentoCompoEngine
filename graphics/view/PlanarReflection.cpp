@@ -1,4 +1,5 @@
 #include "graphics/view/PlanarReflection.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "base/Camera.h"
 #include "base/DirectXCommon.h"
@@ -189,13 +190,13 @@ void PlanarReflection::RegisterDebugUI()
 
 void PlanarReflection::DrawImGui()
 {
-	ImGui::Checkbox("有効", &settings_.enabled);
-	ImGui::DragFloat("床の高さ", &settings_.planeHeight, kDragSpeed, -100.0f, 100.0f, "%.3f");
-	ImGui::SliderFloat("強さ", &settings_.strength, 0.0f, kMaxStrength, "%.2f");
-	ImGui::SliderFloat("フレネルの絞り", &settings_.fresnelPower, 0.0f, kMaxFresnelPower, "%.1f");
+	ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &settings_.enabled);
+	ImGui::DragFloat(KCE::EditorWidgets::Property("床の高さ"), &settings_.planeHeight, kDragSpeed, -100.0f, 100.0f, "%.3f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("強さ"), &settings_.strength, 0.0f, kMaxStrength, "%.2f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("フレネルの絞り"), &settings_.fresnelPower, 0.0f, kMaxFresnelPower, "%.1f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("浅い角度ほど強く映る度合い"); }
-	ImGui::SliderFloat("最低の反射率", &settings_.minReflectance, 0.0f, 1.0f, "%.2f");
-	ImGui::SliderFloat("高さの許容差", &settings_.heightTolerance, 0.0f, kMaxHeightTolerance, "%.3f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("最低の反射率"), &settings_.minReflectance, 0.0f, 1.0f, "%.2f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("高さの許容差"), &settings_.heightTolerance, 0.0f, kMaxHeightTolerance, "%.3f");
 	ImGui::TextDisabled("反射させる床は PlanarReflection::kReflectorLayer に入れる。");
 }
 #endif

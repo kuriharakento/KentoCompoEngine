@@ -1,4 +1,5 @@
 #include "graphics/atmosphere/BeamRenderer.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <cmath>
 #include <cstring>
@@ -306,15 +307,15 @@ void BeamRenderer::RegisterDebugUI()
 
 void BeamRenderer::DrawImGui()
 {
-	ImGui::Checkbox("有効", &settings_.enabled);
-	ImGui::DragFloat("強さ", &settings_.intensity, 0.005f, 0.0f, 10.0f, "%.3f");
+	ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &settings_.enabled);
+	ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &settings_.intensity, 0.005f, 0.0f, 10.0f, "%.3f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("ビーム全体の明るさ。空気の濃さに相当する"); }
-	ImGui::DragFloat("長さでの減衰", &settings_.lengthFalloff, 0.05f, 0.0f, 10.0f, "%.2f");
-	ImGui::DragFloat("縁の絞り", &settings_.edgePower, 0.05f, 0.1f, 16.0f, "%.2f");
+	ImGui::DragFloat(KCE::EditorWidgets::Property("長さでの減衰"), &settings_.lengthFalloff, 0.05f, 0.0f, 10.0f, "%.2f");
+	ImGui::DragFloat(KCE::EditorWidgets::Property("縁の絞り"), &settings_.edgePower, 0.05f, 0.1f, 16.0f, "%.2f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("大きいほど筋の縁が暗くなり、細く見える"); }
-	ImGui::DragFloat("フェード距離", &settings_.fadeDistance, 0.05f, 0.01f, 20.0f, "%.2f");
+	ImGui::DragFloat(KCE::EditorWidgets::Property("フェード距離"), &settings_.fadeDistance, 0.05f, 0.01f, 20.0f, "%.2f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("壁や床の手前で消えていく距離。小さいと床に刺さった線が見える"); }
-	ImGui::DragFloat("長さの倍率", &settings_.lengthScale, 0.01f, 0.05f, 4.0f, "%.2f");
+	ImGui::DragFloat(KCE::EditorWidgets::Property("長さの倍率"), &settings_.lengthScale, 0.01f, 0.05f, 4.0f, "%.2f");
 }
 
 void BeamRenderer::DrawSpotLightInspector(const SelectionItem& item)
@@ -325,12 +326,12 @@ void BeamRenderer::DrawSpotLightInspector(const SelectionItem& item)
 	}
 	ImGui::SeparatorText("ビーム");
 	bool enabled = IsBeamEnabled(item.name);
-	if (ImGui::Checkbox("有効", &enabled))
+	if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 	{
 		beamEnabled_[item.name] = enabled;
 	}
 	float scale = GetBeamScale(item.name);
-	if (ImGui::DragFloat("強さの倍率", &scale, 0.01f, 0.0f, 10.0f, "x%.2f"))
+	if (ImGui::DragFloat(KCE::EditorWidgets::Property("強さの倍率"), &scale, 0.01f, 0.0f, 10.0f, "x%.2f"))
 	{
 		beamScale_[item.name] = scale;
 	}

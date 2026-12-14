@@ -1,4 +1,5 @@
 #include "EcsDebugViewer.h"
+#include "manager/editor/EditorWidgets.h"
 #include "imgui/imgui.h"
 
 namespace KCE
@@ -13,7 +14,7 @@ void EcsDebugViewer::Initialize()
 void EcsDebugViewer::DrawImGui(const Registry& registry)
 {
 #ifdef USE_IMGUI
-    if (ImGui::CollapsingHeader("Registry Status", ImGuiTreeNodeFlags_DefaultOpen))
+    if (KCE::EditorWidgets::BeginSection("Registry Status"))
     {
         uint32_t active = registry.GetActiveEntityCount();
         uint32_t maxEnt = registry.GetMaxEntityCount();
@@ -25,6 +26,7 @@ void EcsDebugViewer::DrawImGui(const Registry& registry)
         char buf[32];
         sprintf_s(buf, "%d/%d", active, maxEnt);
         ImGui::ProgressBar(fraction, ImVec2(0.f, 0.f), buf);
+    	KCE::EditorWidgets::EndSection();
     }
 #endif
 }

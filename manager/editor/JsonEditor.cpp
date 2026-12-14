@@ -1,4 +1,5 @@
 #include "JsonEditor.h"
+#include "manager/editor/EditorWidgets.h"
 #include "DebugUIManager.h"
 #include "imgui/imgui.h"
 #include <filesystem>
@@ -43,7 +44,7 @@ void JsonEditor::Initialize()
 				strncpy_s(rawFileBuf, rawJsonFileName_.c_str(), sizeof(rawFileBuf));
 				rawFileBuf[sizeof(rawFileBuf) - 1] = '\0';
 				ImGui::PushItemWidth(250.0f);
-				if (ImGui::InputText("JSONファイル名", rawFileBuf, sizeof(rawFileBuf)))
+				if (ImGui::InputText(KCE::EditorWidgets::Property("JSONファイル名"), rawFileBuf, sizeof(rawFileBuf)))
 				{
 					rawJsonFileName_ = rawFileBuf;
 				}

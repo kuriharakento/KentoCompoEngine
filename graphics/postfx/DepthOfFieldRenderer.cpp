@@ -1,4 +1,5 @@
 #include "graphics/postfx/DepthOfFieldRenderer.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "base/Camera.h"
 #include "base/DirectXCommon.h"
@@ -149,12 +150,12 @@ void DepthOfFieldRenderer::RegisterDebugUI()
 
 void DepthOfFieldRenderer::DrawImGui()
 {
-	ImGui::Checkbox("有効", &settings_.enabled);
-	ImGui::DragFloat("ピントの距離", &settings_.focusDistance, kDragSpeed, 0.0f, kMaxFocusDistance, "%.2f");
+	ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &settings_.enabled);
+	ImGui::DragFloat(KCE::EditorWidgets::Property("ピントの距離"), &settings_.focusDistance, kDragSpeed, 0.0f, kMaxFocusDistance, "%.2f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("カメラからピントを合わせる所までの距離"); }
-	ImGui::DragFloat("ピントの幅", &settings_.focusRange, kDragSpeed, 0.0f, kMaxFocusRange, "%.2f");
+	ImGui::DragFloat(KCE::EditorWidgets::Property("ピントの幅"), &settings_.focusRange, kDragSpeed, 0.0f, kMaxFocusRange, "%.2f");
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("ピントが合って見える奥行きの幅"); }
-	ImGui::SliderFloat("最大のぼけ (px)", &settings_.maxBlurPixels, 0.0f, kMaxBlurPixels, "%.1f");
+	ImGui::SliderFloat(KCE::EditorWidgets::Property("最大のぼけ (px)"), &settings_.maxBlurPixels, 0.0f, kMaxBlurPixels, "%.1f");
 }
 #endif
 } // namespace KCE

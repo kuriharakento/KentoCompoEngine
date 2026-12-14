@@ -1,4 +1,5 @@
 #include "DebugCamera.h"
+#include "manager/editor/EditorWidgets.h"
 #include "math/MathUtils.h"
 #include <algorithm>
 #include <numbers>
@@ -295,7 +296,7 @@ void DebugCamera::DrawImGui()
 
     // オフにすると、元のカメラの映像に戻って、右クリックもゲームに渡る
     bool active = isActive_;
-    if (ImGui::Checkbox("有効 (F9)（Scene の上で右ドラッグ + WASD）", &active))
+    if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効 (F9)（Scene の上で右ドラッグ + WASD）"), &active))
     {
         SetEnabled(active);
     }
@@ -311,8 +312,8 @@ void DebugCamera::DrawImGui()
     ImGui::Separator();
 
     // 移動設定
-    ImGui::SliderFloat("移動速度", &moveSpeed_, 0.1f, 20.0f);
-    ImGui::SliderFloat("マウス感度", &mouseSensitivity_, 0.01f, 1.0f);
+    ImGui::SliderFloat(KCE::EditorWidgets::Property("移動速度"), &moveSpeed_, 0.1f, 20.0f);
+    ImGui::SliderFloat(KCE::EditorWidgets::Property("マウス感度"), &mouseSensitivity_, 0.01f, 1.0f);
     ImGui::Text("Speed Multiplier: %.2f", speedMultiplier_);
 
     ImGui::Separator();

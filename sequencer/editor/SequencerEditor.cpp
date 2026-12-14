@@ -1,4 +1,5 @@
 #include "sequencer/editor/SequencerEditor.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "base/Camera.h"
 #include "manager/scene/CameraManager.h"
@@ -3668,7 +3669,7 @@ void SequencerEditor::DrawBezierEditor()
 
 	// 数値でのハンドル編集
 	float handle[4] = { bezier.x1, bezier.y1, bezier.x2, bezier.y2 };
-	if (ImGui::DragFloat4("cubic-bezier", handle, 0.01f, -2.0f, 3.0f, "%.3f"))
+	if (ImGui::DragFloat4(KCE::EditorWidgets::Property("cubic-bezier"), handle, 0.01f, -2.0f, 3.0f, "%.3f"))
 	{
 		ExecuteTrackEdit(sequence_, trackIndex, "Edit Bezier Handle", [&]()
 		{
@@ -3775,7 +3776,7 @@ void SequencerEditor::DrawTrackInspector(size_t trackIndex)
 	// 名前
 	char nameBuffer[128];
 	std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", track->GetName().c_str());
-	if (ImGui::InputText("名前", nameBuffer, sizeof(nameBuffer)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("名前"), nameBuffer, sizeof(nameBuffer)))
 	{
 		const std::string newName = nameBuffer;
 		ExecuteTrackEdit(sequence_, trackIndex, "Rename Track", [&]() { track->SetName(newName); });
@@ -3827,7 +3828,7 @@ void SequencerEditor::DrawTrackInspector(size_t trackIndex)
 	// 役の名前
 	char roleBuffer[64];
 	std::snprintf(roleBuffer, sizeof(roleBuffer), "%s", track->GetBindingRole().c_str());
-	if (ImGui::InputText("役", roleBuffer, sizeof(roleBuffer)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("役"), roleBuffer, sizeof(roleBuffer)))
 	{
 		const std::string newRole = roleBuffer;
 		ExecuteTrackEdit(sequence_, trackIndex, "Change Role", [&]() { track->SetBindingRole(newRole); });
@@ -3867,7 +3868,7 @@ void SequencerEditor::DrawTrackInspector(size_t trackIndex)
 		const auto it = previewLightBindings_.find(role);
 		const std::string current = (it != previewLightBindings_.end()) ? it->second : std::string();
 
-		if (ImGui::BeginCombo("プレビューライト", current.empty() ? "(未割り当て)" : current.c_str()))
+		if (ImGui::BeginCombo(KCE::EditorWidgets::Property("プレビューライト"), current.empty() ? "(未割り当て)" : current.c_str()))
 		{
 			if (ImGui::Selectable("(未割り当て)", current.empty()))
 			{
@@ -3992,7 +3993,7 @@ void SequencerEditor::DrawInspectorWindow()
 		ImGui::Text("チャンネル: %s  /  キー: %zu", channel->GetName(), keyIndex);
 
 		float keyTime = channel->GetKeyTime(keyIndex);
-		if (ImGui::DragFloat("時刻", &keyTime, 0.01f, 0.0f, 3600.0f, "%.3f s"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("時刻"), &keyTime, 0.01f, 0.0f, 3600.0f, "%.3f s"))
 		{
 			size_t newIndex = keyIndex;
 			if (ExecuteTrackEdit(sequence_, static_cast<size_t>(trackIndex), "Set Key Time",

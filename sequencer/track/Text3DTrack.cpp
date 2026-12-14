@@ -1,4 +1,5 @@
 #include "sequencer/track/Text3DTrack.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <cstdio>
 
@@ -155,7 +156,7 @@ bool Text3DTrack::DrawInspector(const BindingContext& ctx)
 
 	char nameBuffer[kNameBufferSize];
 	std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", targetName_.c_str());
-	if (ImGui::InputText("対象", nameBuffer, sizeof(nameBuffer)))
+	if (ImGui::InputText(KCE::EditorWidgets::Property("対象"), nameBuffer, sizeof(nameBuffer)))
 	{
 		targetName_ = nameBuffer;
 		changed = true;
@@ -166,7 +167,7 @@ bool Text3DTrack::DrawInspector(const BindingContext& ctx)
 	}
 
 	const Text3DRenderer* renderer = ctx.GetText3DRenderer();
-	if (renderer && ImGui::BeginCombo("登録済み", targetName_.empty() ? "選ぶ..." : targetName_.c_str()))
+	if (renderer && ImGui::BeginCombo(KCE::EditorWidgets::Property("登録済み"), targetName_.empty() ? "選ぶ..." : targetName_.c_str()))
 	{
 		renderer->ForEachName([this, &changed](const std::string& name)
 		{
@@ -198,7 +199,7 @@ bool Text3DTrack::DrawInspector(const BindingContext& ctx)
 	}
 
 	int style = static_cast<int>(style_);
-	if (ImGui::Combo("出方", &style, "フェード\0落下\0回転\0ポップ\0"))
+	if (ImGui::Combo(KCE::EditorWidgets::Property("出方"), &style, "フェード\0落下\0回転\0ポップ\0"))
 	{
 		style_ = static_cast<TextAppearStyle>(style);
 		changed = true;

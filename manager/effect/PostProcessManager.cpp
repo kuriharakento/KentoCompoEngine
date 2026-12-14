@@ -1,4 +1,5 @@
 #include "graphics/RenderFormats.h"
+#include "manager/editor/EditorWidgets.h"
 #include "PostProcessManager.h"
 
 #include "DirectXTex/d3dx12.h"
@@ -748,10 +749,10 @@ void PostProcessManager::RegisterDebugUI()
 
 void PostProcessManager::DrawImGui()
 {
-	if (ImGui::CollapsingHeader("トーンマップ", ImGuiTreeNodeFlags_DefaultOpen))
+	if (KCE::EditorWidgets::BeginSection("トーンマップ"))
 	{
 		bool enabled = tonemapEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##Tonemap", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			tonemapEffect_->SetEnabled(enabled);
 		}
@@ -761,28 +762,29 @@ void PostProcessManager::DrawImGui()
 		}
 
 		int mode = static_cast<int>(tonemapEffect_->GetMode());
-		if (ImGui::Combo("方式##Tonemap", &mode, "ACES\0Reinhard\0"))
+		if (ImGui::Combo(KCE::EditorWidgets::Property("方式"), &mode, "ACES\0Reinhard\0"))
 		{
 			tonemapEffect_->SetMode(static_cast<TonemapMode>(mode));
 		}
 
 		float exposure = tonemapEffect_->GetExposure();
-		if (ImGui::DragFloat("露出", &exposure, 0.01f, 0.01f, 16.0f, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("露出"), &exposure, 0.01f, 0.01f, 16.0f, "%.2f"))
 		{
 			tonemapEffect_->SetExposure(exposure);
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
-	if (ImGui::CollapsingHeader("ブルーム"))
+	if (KCE::EditorWidgets::BeginSection("ブルーム", false))
 	{
 		bool enabled = bloomEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##Bloom", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			bloomEffect_->SetEnabled(enabled);
 		}
 
 		bool selective = selectiveBloomModeEnabled_;
-		if (ImGui::Checkbox("発光したものだけ光らせる##SelectiveBloom", &selective))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("発光したものだけ光らせる"), &selective))
 		{
 			selectiveBloomModeEnabled_ = selective;
 		}
@@ -792,7 +794,7 @@ void PostProcessManager::DrawImGui()
 		}
 
 		float threshold = bloomEffect_->GetThreshold();
-		if (ImGui::DragFloat("しきい値", &threshold, 0.01f, 0.0f, 16.0f, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("しきい値"), &threshold, 0.01f, 0.0f, 16.0f, "%.2f"))
 		{
 			bloomEffect_->SetThreshold(threshold);
 		}
@@ -802,192 +804,199 @@ void PostProcessManager::DrawImGui()
 		}
 
 		float intensity = bloomEffect_->GetIntensity();
-		if (ImGui::DragFloat("強さ", &intensity, 0.01f, 0.0f, 8.0f, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &intensity, 0.01f, 0.0f, 8.0f, "%.2f"))
 		{
 			bloomEffect_->SetIntensity(intensity);
 		}
 
 		float knee = bloomEffect_->GetThresholdKnee();
-		if (ImGui::DragFloat("しきい値のなめらかさ", &knee, 0.01f, 0.0f, 1.0f, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("しきい値のなめらかさ"), &knee, 0.01f, 0.0f, 1.0f, "%.2f"))
 		{
 			bloomEffect_->SetThresholdKnee(knee);
 		}
 
 		float radius = bloomEffect_->GetRadius();
-		if (ImGui::DragFloat("広がり", &radius, 0.01f, 0.0f, 1.0f, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("広がり"), &radius, 0.01f, 0.0f, 1.0f, "%.2f"))
 		{
 			bloomEffect_->SetRadius(radius);
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
-	if (ImGui::CollapsingHeader("ガウシアンブラー"))
+	if (KCE::EditorWidgets::BeginSection("ガウシアンブラー", false))
 	{
 		bool enabled = gaussianBlurEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##GaussianBlur", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			gaussianBlurEffect_->SetEnabled(enabled);
 		}
 		float radius = gaussianBlurEffect_->GetRadius();
-		if (ImGui::DragFloat("半径##GaussianBlur", &radius, kBlurRadiusDragSpeed, kMinUnitValue, kMaxBlurRadius, "%.1f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("半径"), &radius, kBlurRadiusDragSpeed, kMinUnitValue, kMaxBlurRadius, "%.1f"))
 		{
 			gaussianBlurEffect_->SetRadius(radius);
 		}
 		float strength = gaussianBlurEffect_->GetStrength();
-		if (ImGui::DragFloat("強さ##GaussianBlur", &strength, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &strength, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			gaussianBlurEffect_->SetStrength(strength);
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
-	if (ImGui::CollapsingHeader("ディフュージョン"))
+	if (KCE::EditorWidgets::BeginSection("ディフュージョン", false))
 	{
 		bool enabled = diffusionEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##Diffusion", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			diffusionEffect_->SetEnabled(enabled);
 		}
 		float radius = diffusionEffect_->GetRadius();
-		if (ImGui::DragFloat("半径##Diffusion", &radius, kBlurRadiusDragSpeed, kMinUnitValue, kMaxBlurRadius, "%.1f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("半径"), &radius, kBlurRadiusDragSpeed, kMinUnitValue, kMaxBlurRadius, "%.1f"))
 		{
 			diffusionEffect_->SetRadius(radius);
 		}
 		float intensity = diffusionEffect_->GetIntensity();
-		if (ImGui::DragFloat("強さ##Diffusion", &intensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &intensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			diffusionEffect_->SetIntensity(intensity);
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
-	if (ImGui::CollapsingHeader("ラジアルブラー"))
+	if (KCE::EditorWidgets::BeginSection("ラジアルブラー", false))
 	{
 		bool enabled = radialBlurEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##RadialBlur", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			radialBlurEffect_->SetEnabled(enabled);
 		}
 		Vector2 center = radialBlurEffect_->GetCenter();
 		float centerValues[] = { center.x, center.y };
-		if (ImGui::DragFloat2("中心##RadialBlur", centerValues, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat2(KCE::EditorWidgets::Property("中心"), centerValues, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			radialBlurEffect_->SetCenter({ centerValues[0], centerValues[1] });
 		}
 		float strength = radialBlurEffect_->GetStrength();
-		if (ImGui::DragFloat("強さ##RadialBlur", &strength, kPostFxDragSpeed, kMinUnitValue, kMaxRadialStrength, "%.3f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &strength, kPostFxDragSpeed, kMinUnitValue, kMaxRadialStrength, "%.3f"))
 		{
 			radialBlurEffect_->SetStrength(strength);
 		}
 		int samples = radialBlurEffect_->GetSampleCount();
-		if (ImGui::SliderInt("サンプル数##RadialBlur", &samples, kMinRadialSamples, kMaxRadialSamples))
+		if (ImGui::SliderInt(KCE::EditorWidgets::Property("サンプル数"), &samples, kMinRadialSamples, kMaxRadialSamples))
 		{
 			radialBlurEffect_->SetSampleCount(samples);
 		}
 		float blend = radialBlurEffect_->GetBlend();
-		if (ImGui::DragFloat("混ぜ具合##RadialBlur", &blend, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("混ぜ具合"), &blend, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			radialBlurEffect_->SetBlend(blend);
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
-	if (ImGui::CollapsingHeader("カラーグレーディング"))
+	if (KCE::EditorWidgets::BeginSection("カラーグレーディング", false))
 	{
 		bool enabled = colorGradingEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##ColorGrading", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			colorGradingEffect_->SetEnabled(enabled);
 		}
 		Vector3 lift = colorGradingEffect_->GetLift();
 		float liftValues[] = { lift.x, lift.y, lift.z };
-		if (ImGui::DragFloat3("リフト", liftValues, kPostFxDragSpeed, kMinLift, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("リフト"), liftValues, kPostFxDragSpeed, kMinLift, kMaxUnitValue, "%.2f"))
 		{
 			colorGradingEffect_->SetLift({ liftValues[0], liftValues[1], liftValues[2] });
 		}
 		Vector3 gamma = colorGradingEffect_->GetGamma();
 		float gammaValues[] = { gamma.x, gamma.y, gamma.z };
-		if (ImGui::DragFloat3("ガンマ", gammaValues, kPostFxDragSpeed, kMinGamma, kMaxColorMultiplier, "%.2f"))
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("ガンマ"), gammaValues, kPostFxDragSpeed, kMinGamma, kMaxColorMultiplier, "%.2f"))
 		{
 			colorGradingEffect_->SetGamma({ gammaValues[0], gammaValues[1], gammaValues[2] });
 		}
 		Vector3 gain = colorGradingEffect_->GetGain();
 		float gainValues[] = { gain.x, gain.y, gain.z };
-		if (ImGui::DragFloat3("ゲイン", gainValues, kPostFxDragSpeed, kMinUnitValue, kMaxColorMultiplier, "%.2f"))
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("ゲイン"), gainValues, kPostFxDragSpeed, kMinUnitValue, kMaxColorMultiplier, "%.2f"))
 		{
 			colorGradingEffect_->SetGain({ gainValues[0], gainValues[1], gainValues[2] });
 		}
 		float saturation = colorGradingEffect_->GetSaturation();
-		if (ImGui::DragFloat("彩度", &saturation, kPostFxDragSpeed, kMinUnitValue, kMaxColorMultiplier, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("彩度"), &saturation, kPostFxDragSpeed, kMinUnitValue, kMaxColorMultiplier, "%.2f"))
 		{
 			colorGradingEffect_->SetSaturation(saturation);
 		}
 		float contrast = colorGradingEffect_->GetContrast();
-		if (ImGui::DragFloat("コントラスト", &contrast, kPostFxDragSpeed, kMinUnitValue, kMaxColorMultiplier, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("コントラスト"), &contrast, kPostFxDragSpeed, kMinUnitValue, kMaxColorMultiplier, "%.2f"))
 		{
 			colorGradingEffect_->SetContrast(contrast);
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
-	if (ImGui::CollapsingHeader("グレースケール"))
+	if (KCE::EditorWidgets::BeginSection("グレースケール", false))
 	{
 		bool enabled = grayscaleEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##Grayscale", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			grayscaleEffect_->SetEnabled(enabled);
 		}
 		float intensity = grayscaleEffect_->GetIntensity();
-		if (ImGui::DragFloat("強さ##Grayscale", &intensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &intensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			grayscaleEffect_->SetIntensity(intensity);
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
-	if (ImGui::CollapsingHeader("ビネット"))
+	if (KCE::EditorWidgets::BeginSection("ビネット", false))
 	{
 		bool enabled = vignetteEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##Vignette", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			vignetteEffect_->SetEnabled(enabled);
 		}
 		float intensity = vignetteEffect_->GetIntensity();
-		if (ImGui::DragFloat("強さ##Vignette", &intensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &intensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			vignetteEffect_->SetIntensity(intensity);
 		}
 		float radius = vignetteEffect_->GetRadius();
-		if (ImGui::DragFloat("半径##Vignette", &radius, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("半径"), &radius, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			vignetteEffect_->SetRadius(radius);
 		}
 		float softness = vignetteEffect_->GetSoftness();
-		if (ImGui::DragFloat("柔らかさ##Vignette", &softness, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("柔らかさ"), &softness, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			vignetteEffect_->SetSoftness(softness);
 		}
 		Vector3 color = vignetteEffect_->GetColor();
 		float colorValues[] = { color.x, color.y, color.z };
-		if (ImGui::ColorEdit3("色##Vignette", colorValues))
+		if (ImGui::ColorEdit3(KCE::EditorWidgets::Property("色"), colorValues))
 		{
 			vignetteEffect_->SetColor({ colorValues[0], colorValues[1], colorValues[2] });
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
-	if (ImGui::CollapsingHeader("ノイズ"))
+	if (KCE::EditorWidgets::BeginSection("ノイズ", false))
 	{
 		bool enabled = noiseEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##Noise", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			noiseEffect_->SetEnabled(enabled);
 		}
 		float intensity = noiseEffect_->GetIntensity();
-		if (ImGui::DragFloat("強さ##Noise", &intensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &intensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			noiseEffect_->SetIntensity(intensity);
 		}
 		float grainSize = noiseEffect_->GetGrainSize();
-		if (ImGui::DragFloat("粒の大きさ##Noise", &grainSize, kPostFxDragSpeed, kMinUnitValue, kMaxGrainSize, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("粒の大きさ"), &grainSize, kPostFxDragSpeed, kMinUnitValue, kMaxGrainSize, "%.2f"))
 		{
 			noiseEffect_->SetGrainSize(grainSize);
 		}
 		float luminanceAffect = noiseEffect_->GetLuminanceAffect();
-		if (ImGui::DragFloat("暗部への効き##Noise", &luminanceAffect, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("暗部への効き"), &luminanceAffect, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			noiseEffect_->SetLuminanceAffect(luminanceAffect);
 		}
@@ -995,54 +1004,56 @@ void PostProcessManager::DrawImGui()
 		{
 			ImGui::SetTooltip("時間を送っている箇所が無いので、今はノイズが動きません");
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 
-	if (ImGui::CollapsingHeader("CRT"))
+	if (KCE::EditorWidgets::BeginSection("CRT", false))
 	{
 		bool enabled = crtEffect_->IsEnabled();
-		if (ImGui::Checkbox("有効##Crt", &enabled))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &enabled))
 		{
 			crtEffect_->SetEnabled(enabled);
 		}
 
 		// 以下の3つは CRT 全体が有効なときだけ効く
 		bool scanline = crtEffect_->IsScanlineEnabled();
-		if (ImGui::Checkbox("走査線##Crt", &scanline))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("走査線"), &scanline))
 		{
 			crtEffect_->SetScanlineEnabled(scanline ? 1 : 0);
 		}
 		float scanlineIntensity = crtEffect_->GetScanlineIntensity();
-		if (ImGui::DragFloat("走査線の強さ##Crt", &scanlineIntensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("走査線の強さ"), &scanlineIntensity, kPostFxDragSpeed, kMinUnitValue, kMaxUnitValue, "%.2f"))
 		{
 			crtEffect_->SetScanlineIntensity(scanlineIntensity);
 		}
 		float scanlineCount = crtEffect_->GetScanlineCount();
-		if (ImGui::DragFloat("走査線の本数##Crt", &scanlineCount, kScanlineCountDragSpeed, kMinUnitValue, kMaxScanlineCount, "%.0f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("走査線の本数"), &scanlineCount, kScanlineCountDragSpeed, kMinUnitValue, kMaxScanlineCount, "%.0f"))
 		{
 			crtEffect_->SetScanlineCount(scanlineCount);
 		}
 
 		bool distortion = crtEffect_->IsDistortionEnabled();
-		if (ImGui::Checkbox("樽型の歪み##Crt", &distortion))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("樽型の歪み"), &distortion))
 		{
 			crtEffect_->SetDistortionEnabled(distortion ? 1 : 0);
 		}
 		float distortionStrength = crtEffect_->GetDistortionStrength();
-		if (ImGui::DragFloat("歪みの強さ##Crt", &distortionStrength, kPostFxDragSpeed, kMinUnitValue, kMaxDistortionStrength, "%.2f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("歪みの強さ"), &distortionStrength, kPostFxDragSpeed, kMinUnitValue, kMaxDistortionStrength, "%.2f"))
 		{
 			crtEffect_->SetDistortionStrength(distortionStrength);
 		}
 
 		bool chrom = crtEffect_->IsChromaticAberrationEnabled();
-		if (ImGui::Checkbox("色収差##Crt", &chrom))
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("色収差"), &chrom))
 		{
 			crtEffect_->SetChromaticAberrationEnabled(chrom ? 1 : 0);
 		}
 		float chromOffset = crtEffect_->GetChromaticAberrationOffset();
-		if (ImGui::DragFloat("色収差のずれ量##Crt", &chromOffset, kChromAberrationDragSpeed, kMinUnitValue, kMaxChromAberrationOffset, "%.3f"))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("色収差のずれ量"), &chromOffset, kChromAberrationDragSpeed, kMinUnitValue, kMaxChromAberrationOffset, "%.3f"))
 		{
 			crtEffect_->SetChromaticAberrationOffset(chromOffset);
 		}
+		KCE::EditorWidgets::EndSection();
 	}
 }
 #endif

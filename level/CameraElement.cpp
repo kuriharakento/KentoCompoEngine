@@ -1,4 +1,5 @@
 #include "level/CameraElement.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 
@@ -242,7 +243,7 @@ void CameraElement::DrawInspector(const SelectionItem& selected)
 	}
 	ImGui::SeparatorText("ステージカメラ");
 	int resolution[2] = { static_cast<int>(state_.width), static_cast<int>(state_.height) };
-	if (ImGui::DragInt2("解像度", resolution, 1.0f, static_cast<int>(kMinResolution), static_cast<int>(kMaxResolution)))
+	if (ImGui::DragInt2(KCE::EditorWidgets::Property("解像度"), resolution, 1.0f, static_cast<int>(kMinResolution), static_cast<int>(kMaxResolution)))
 	{
 		state_.width = static_cast<uint32_t>(resolution[0]);
 		state_.height = static_cast<uint32_t>(resolution[1]);
@@ -252,7 +253,7 @@ void CameraElement::DrawInspector(const SelectionItem& selected)
 	{
 		Apply();
 	}
-	if (ImGui::DragFloat("描き直す回数", &state_.framesPerSecond, 1.0f, kMinFramesPerSecond, kMaxFramesPerSecond, "%.0f fps"))
+	if (ImGui::DragFloat(KCE::EditorWidgets::Property("描き直す回数"), &state_.framesPerSecond, 1.0f, kMinFramesPerSecond, kMaxFramesPerSecond, "%.0f fps"))
 	{
 		// 軽いので、ドラッグ中も反映する
 		state_.framesPerSecond = (std::clamp)(state_.framesPerSecond, kMinFramesPerSecond, kMaxFramesPerSecond);

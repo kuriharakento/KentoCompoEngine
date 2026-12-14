@@ -1,4 +1,5 @@
 #include "level/MonitorElement.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <cmath>
 #include <numbers>
@@ -326,7 +327,7 @@ void MonitorElement::DrawInspector(const SelectionItem& selected)
 		return;
 	}
 	ImGui::SeparatorText("画面");
-	if (ImGui::BeginCombo("比率", kAspectLabels[static_cast<size_t>(aspect_)]))
+	if (ImGui::BeginCombo(KCE::EditorWidgets::Property("比率"), kAspectLabels[static_cast<size_t>(aspect_)]))
 	{
 		for (size_t i = 0; i < std::size(kAspects); ++i)
 		{
@@ -341,18 +342,18 @@ void MonitorElement::DrawInspector(const SelectionItem& selected)
 		ImGui::EndCombo();
 	}
 	Vector3 position = screen_->GetPosition();
-	if (ImGui::DragFloat3("位置", &position.x, kDragSpeed)) { screen_->SetPosition(position); }
+	if (ImGui::DragFloat3(KCE::EditorWidgets::Property("位置"), &position.x, kDragSpeed)) { screen_->SetPosition(position); }
 	Vector3 rotation = screen_->GetRotation();
-	if (ImGui::DragFloat3("回転", &rotation.x, kDragSpeed)) { screen_->SetRotation(rotation); }
+	if (ImGui::DragFloat3(KCE::EditorWidgets::Property("回転"), &rotation.x, kDragSpeed)) { screen_->SetRotation(rotation); }
 	Vector3 scale = screen_->GetScale();
 	if (aspect_ == MonitorScreenAspect::Free)
 	{
-		if (ImGui::DragFloat3("大きさ", &scale.x, kDragSpeed)) { screen_->SetScale(scale); }
+		if (ImGui::DragFloat3(KCE::EditorWidgets::Property("大きさ"), &scale.x, kDragSpeed)) { screen_->SetScale(scale); }
 	}
 	else
 	{
 		float width = scale.x;
-		if (ImGui::DragFloat("幅", &width, kDragSpeed))
+		if (ImGui::DragFloat(KCE::EditorWidgets::Property("幅"), &width, kDragSpeed))
 		{
 			scale.x = width;
 			ConstrainScale(scale, aspect_);
@@ -361,7 +362,7 @@ void MonitorElement::DrawInspector(const SelectionItem& selected)
 	}
 
 	ImGui::SeparatorText("映すカメラ");
-	if (ImGui::BeginCombo("カメラ", cameraName_.empty() ? "なし" : cameraName_.c_str()))
+	if (ImGui::BeginCombo(KCE::EditorWidgets::Property("カメラ"), cameraName_.empty() ? "なし" : cameraName_.c_str()))
 	{
 		if (ImGui::Selectable("なし", cameraName_.empty())) { cameraName_.clear(); }
 		if (GetLevel())

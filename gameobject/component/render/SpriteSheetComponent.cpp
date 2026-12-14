@@ -1,4 +1,5 @@
 #include "SpriteSheetComponent.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -186,8 +187,8 @@ void SpriteSheetComponent::DrawImGui()
 
 	// 画像は、読み込み済みの物から選ばせる。反映は Prepare が行う
 	DrawTextureCombo("画像", texture_);
-	ImGui::ColorEdit4("色", &tint_.x);
-	ImGui::SliderInt("コマ", &frame_, 0, GetFrameCount() - 1);
+	ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &tint_.x);
+	ImGui::SliderInt(KCE::EditorWidgets::Property("コマ"), &frame_, 0, GetFrameCount() - 1);
 	if (ImGui::IsItemHovered())
 	{
 		ImGui::SetTooltip("映すコマの番号。0 は左上。右へ進み、行が終わったら次の行");

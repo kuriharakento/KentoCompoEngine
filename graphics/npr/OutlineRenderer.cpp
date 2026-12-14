@@ -1,4 +1,5 @@
 #include "graphics/npr/OutlineRenderer.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include "DirectXTex/d3dx12.h"
 #include "base/DirectXCommon.h"
@@ -203,9 +204,9 @@ void OutlineRenderer::DrawImGui()
 	ImGui::TextDisabled("線を引くかは素材ごと（SetOutlineStrength）。既定は 0");
 	ImGui::TextDisabled("ディファードで描くオブジェクトの外側のシルエットだけに効く");
 	ImGui::Separator();
-	ImGui::Checkbox("有効", &settings_.enabled);
-	ImGui::DragFloat("太さ", &settings_.width, 0.05f, 0.5f, 16.0f, "%.2f px");
-	ImGui::ColorEdit3("色", &settings_.color.x);
+	ImGui::Checkbox(KCE::EditorWidgets::Property("有効"), &settings_.enabled);
+	ImGui::DragFloat(KCE::EditorWidgets::Property("太さ"), &settings_.width, 0.05f, 0.5f, 16.0f, "%.2f px");
+	ImGui::ColorEdit3(KCE::EditorWidgets::Property("色"), &settings_.color.x);
 	if (ImGui::Button("リセット"))
 	{
 		const bool enabled = settings_.enabled;

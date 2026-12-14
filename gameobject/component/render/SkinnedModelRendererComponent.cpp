@@ -1,4 +1,5 @@
 #include "SkinnedModelRendererComponent.h"
+#include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -331,7 +332,7 @@ void SkinnedModelRendererComponent::DrawImGui()
 	}
 
 	float time = animator->GetCurrentTime();
-	if (ImGui::SliderFloat("時刻", &time, 0.0f, clip->duration, "%.2f 秒"))
+	if (ImGui::SliderFloat(KCE::EditorWidgets::Property("時刻"), &time, 0.0f, clip->duration, "%.2f 秒"))
 	{
 		previewPlaying_ = false;
 		animator->Seek(time);

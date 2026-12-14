@@ -1,4 +1,5 @@
 #include "LineManager.h"
+#include "manager/editor/EditorWidgets.h"
 
 
 // math
@@ -67,10 +68,10 @@ void LineManager::Initialize(DirectXCommon* dxCommon, CameraManager* cameraManag
 #ifdef USE_IMGUI
 	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "シーン", "グリッド", [this]()
 	{
-		ImGui::Checkbox("地面のグリッドを出す", &gridSettings_.enabled);
-		ImGui::DragFloat("大きさ", &gridSettings_.size, 1.0f, 1.0f, 500.0f, "%.0f");
-		ImGui::DragFloat("間隔", &gridSettings_.spacing, 0.1f, 0.1f, 50.0f, "%.1f");
-		ImGui::ColorEdit4("色", &gridSettings_.color.x);
+		ImGui::Checkbox(KCE::EditorWidgets::Property("地面のグリッドを出す"), &gridSettings_.enabled);
+		ImGui::DragFloat(KCE::EditorWidgets::Property("大きさ"), &gridSettings_.size, 1.0f, 1.0f, 500.0f, "%.0f");
+		ImGui::DragFloat(KCE::EditorWidgets::Property("間隔"), &gridSettings_.spacing, 0.1f, 0.1f, 50.0f, "%.1f");
+		ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &gridSettings_.color.x);
 	});
 #endif
 	// 保存したグリッドの設定を戻す。ImGui の有無に関わらず登録する（Release でも読み込む）
