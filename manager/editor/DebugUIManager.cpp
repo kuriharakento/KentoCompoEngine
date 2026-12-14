@@ -3,6 +3,7 @@
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
 #include "manager/editor/EditorWindow.h"
+#include "manager/editor/EditorWidgets.h"
 #include "editor/command/CommandHistory.h"
 #include "manager/editor/SettingsStore.h"
 #include "externals/imgui/imgui_internal.h"
@@ -575,34 +576,29 @@ void DebugUIManager::DrawGameWindow()
 	{
 		// Settings と同じく、左に一覧、右に選んだ区画の中身。
 		// 選んでいた区画がシーンの切り替えで無くなっていたら、先頭を出す。覚えた名前は戻ってきたときのために残す
-		const HierarchySection* current = &gameSections_.front();
-		float listWidth = 0.0f;
+		std::vector<const char*> names;
+		int current = 0;
 		for (const auto& section : gameSections_)
 		{
 			if (section.name == selectedGameSection_)
 			{
-				current = &section;
+				current = static_cast<int>(names.size());
 			}
-			listWidth = (std::max)(listWidth, ImGui::CalcTextSize(section.name.c_str()).x);
+			names.push_back(section.name.c_str());
 		}
-		listWidth += ImGui::GetStyle().WindowPadding.x * 2.0f + ImGui::GetStyle().ScrollbarSize;
 
-		ImGui::BeginChild("GameList", ImVec2(listWidth, 0.0f), true);
-		for (const auto& section : gameSections_)
+		const int before = current;
+		EditorWidgets::BeginListDetail("GameSections", names.data(), static_cast<int>(names.size()), current);
+		if (current != before)
 		{
-			if (ImGui::Selectable(section.name.c_str(), &section == current))
-			{
-				selectedGameSection_ = section.name;
-			}
+			selectedGameSection_ = gameSections_[current].name;
 		}
-		ImGui::EndChild();
-		ImGui::SameLine();
-		ImGui::BeginChild("GameContent", ImVec2(0.0f, 0.0f), true);
 		// 区画ごとに ID を分けて、同じ名前の項目がぶつからないようにする
-		ImGui::PushID(current->name.c_str());
-		current->draw();
+		const HierarchySection& shown = gameSections_[current];
+		ImGui::PushID(shown.name.c_str());
+		shown.draw();
 		ImGui::PopID();
-		ImGui::EndChild();
+		EditorWidgets::EndListDetail();
 	}
 	ImGui::End();
 }

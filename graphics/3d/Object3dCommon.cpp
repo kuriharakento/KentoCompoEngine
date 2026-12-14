@@ -46,7 +46,7 @@ void Object3dCommon::CommonRenderingSetting()
 	// 環境マップのテクスチャをセット
 	dxCommon_->GetCommandList()->SetGraphicsRootDescriptorTable(
 		kEnvMapRootParamIndex,
-		srvManager_->GetGPUDescriptorHandle(TextureManager::GetInstance()->GetSRVIndex("./Resources/rostock_laage_airport_4k.dds"))
+		srvManager_->GetGPUDescriptorHandle(TextureManager::GetInstance()->GetSRVIndex("./Resources/skybox.dds"))
 	);
 }
 

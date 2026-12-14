@@ -18,4 +18,15 @@ void EndSection();
  * @return 画面に出ない入力欄の ID。次に呼ぶまで有効
  */
 const char* Property(const char* label);
+
+/**
+ * @brief 左に項目の一覧を出し、右の枠を開く。窓やパネルの一番上の区分けに使う。
+ * @details 戻った後は右の枠の中なので、選んでいる項目の中身を描いて EndListDetail を呼ぶ。
+ *          左の幅は、一番長い項目名に合わせる
+ * @param id 同じ窓の中で区別する名前
+ * @param selected 選んでいる番号。クリックで書き換える
+ */
+void BeginListDetail(const char* id, const char* const* items, int count, int& selected);
+/** @brief BeginListDetail と対で呼ぶ。 */
+void EndListDetail();
 } // namespace KCE::EditorWidgets

@@ -1555,23 +1555,7 @@ void ParticleEditor::DrawEmitterPanel()
 	//===== 左に区分の一覧、右に選んだ区分の中身 =====//
 	static constexpr const char* kPages[] = { "Basic", "Lifecycle", "Spawn Conditions", "Scalability", "Light",
 		"Follow / GPU Events", "Emitter Parameters", "Dynamic Inputs" };
-	float listWidth = 0.0f;
-	for (const char* page : kPages)
-	{
-		listWidth = (std::max)(listWidth, ImGui::CalcTextSize(page).x);
-	}
-	listWidth += ImGui::GetStyle().WindowPadding.x * 2.0f;
-	ImGui::BeginChild("##EmitterPages", ImVec2(listWidth, 0.0f), ImGuiChildFlags_Borders);
-	for (int i = 0; i < IM_ARRAYSIZE(kPages); ++i)
-	{
-		if (ImGui::Selectable(kPages[i], emitterPage_ == i))
-		{
-			emitterPage_ = i;
-		}
-	}
-	ImGui::EndChild();
-	ImGui::SameLine();
-	ImGui::BeginChild("##EmitterPage", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+	KCE::EditorWidgets::BeginListDetail("EmitterPages", kPages, IM_ARRAYSIZE(kPages), emitterPage_);
 
 	//===== 基本設定 =====//
 	if (emitterPage_ == 0)
@@ -1831,7 +1815,7 @@ void ParticleEditor::DrawEmitterPanel()
 	}
 
 	DrawEmitterParameterPanel(emitter);
-	ImGui::EndChild();
+	KCE::EditorWidgets::EndListDetail();
 }
 
 void ParticleEditor::DrawEmitterParameterPanel(ParticleEmitter* emitter)

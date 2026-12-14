@@ -73,4 +73,33 @@ const char* Property(const char* label)
 	std::snprintf(hiddenId, sizeof(hiddenId), "##%s", label);
 	return hiddenId;
 }
+
+void BeginListDetail(const char* id, const char* const* items, int count, int& selected)
+{
+	float listWidth = 0.0f;
+	for (int i = 0; i < count; ++i)
+	{
+		listWidth = (std::max)(listWidth, ImGui::CalcTextSize(items[i]).x);
+	}
+	listWidth += ImGui::GetStyle().WindowPadding.x * 2.0f + ImGui::GetStyle().ScrollbarSize;
+
+	ImGui::PushID(id);
+	ImGui::BeginChild("list", ImVec2(listWidth, 0.0f), ImGuiChildFlags_Borders);
+	for (int i = 0; i < count; ++i)
+	{
+		if (ImGui::Selectable(items[i], selected == i))
+		{
+			selected = i;
+		}
+	}
+	ImGui::EndChild();
+	ImGui::SameLine();
+	ImGui::BeginChild("detail", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+}
+
+void EndListDetail()
+{
+	ImGui::EndChild();
+	ImGui::PopID();
+}
 } // namespace KCE::EditorWidgets
