@@ -3,6 +3,7 @@
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
 #include "manager/editor/EditorWindow.h"
+#include "editor/command/CommandHistory.h"
 #include "manager/editor/SettingsStore.h"
 #include "externals/imgui/imgui_internal.h"
 #include <algorithm>
@@ -397,6 +398,7 @@ void DebugUIManager::Draw()
 	DrawInspector();
 	DrawGameWindow();
 	DrawSettings();
+	HandleUndoShortcuts();
 	// 閉じていたウィンドウは今のフレームで作られるので、描いた後でないと手前に出せない
 	if (!pendingFocus_.empty())
 	{
@@ -404,6 +406,34 @@ void DebugUIManager::Draw()
 		pendingFocus_.clear();
 	}
 	commandPalette_.Draw([this](std::vector<EditorCommand>& commands) { CollectCommands(commands); });
+}
+
+void DebugUIManager::HandleUndoShortcuts()
+{
+	// シーケンサや患者エディターは自分で Ctrl+Z を見るので、二重に戻らないよう、シーン側の窓だけで受ける。
+	// 文字の入力中は、入力欄の Ctrl+Z に任せる
+	const ImGuiIO& io = ImGui::GetIO();
+	const ImGuiWindow* focused = ImGui::GetCurrentContext()->NavWindow;
+	if (!io.KeyCtrl || io.WantTextInput || !focused)
+	{
+		return;
+	}
+	const char* name = focused->RootWindow->Name;
+	const bool isSceneSide = std::strcmp(name, "Scene###Scene") == 0 || std::strcmp(name, kHierarchyWindowName) == 0
+		|| std::strcmp(name, kInspectorWindowName) == 0;
+	if (!isSceneSide)
+	{
+		return;
+	}
+	if (ImGui::IsKeyPressed(ImGuiKey_Z, false))
+	{
+		if (io.KeyShift) { CommandHistory::GetInstance()->Redo(); }
+		else { CommandHistory::GetInstance()->Undo(); }
+	}
+	else if (ImGui::IsKeyPressed(ImGuiKey_Y, false))
+	{
+		CommandHistory::GetInstance()->Redo();
+	}
 }
 
 void DebugUIManager::RegisterCommands(void* owner, std::function<void(std::vector<EditorCommand>&)> collect)
@@ -454,6 +484,9 @@ void DebugUIManager::CollectCommands(std::vector<EditorCommand>& commands)
 		const std::string name = section.name;
 		commands.push_back({ "ゲーム", name, [this, name]() { selectedGameSection_ = name; ShowWindow(kGameWindowName); } });
 	}
+	// シーンの移動などの履歴。シーケンサと同じ履歴を使う
+	commands.push_back({ "操作", "元に戻す (Ctrl+Z)", []() { CommandHistory::GetInstance()->Undo(); } });
+	commands.push_back({ "操作", "やり直す (Ctrl+Y)", []() { CommandHistory::GetInstance()->Redo(); } });
 	for (const auto& source : commandSources_)
 	{
 		source.collect(commands);

@@ -243,6 +243,8 @@ private:
 
 	/** @brief コマンドパレットに並べる行を集める。 */
 	void CollectCommands(std::vector<EditorCommand>& commands);
+	/** @brief Scene・Hierarchy・Inspector を触っているときの Ctrl+Z / Ctrl+Y。 */
+	void HandleUndoShortcuts();
 	/** @brief ウィンドウを開いて手前に出す。 */
 	void ShowWindow(const std::string& name);
 

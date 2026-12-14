@@ -1,4 +1,5 @@
 #include "graphics/pipeline/RenderProfiler.h"
+#include <cstdio>
 #include "manager/editor/EditorWidgets.h"
 
 #include <algorithm>
@@ -387,6 +388,19 @@ void RenderProfiler::DrawImGui()
 	GetCpuStats(CpuSection::Frame, frameAverage, frameMaximum);
 	const float measuredFps = frameAverage > 0.0f ? static_cast<float>(kMillisecondsPerSecond) / frameAverage : 0.0f;
 	ImGui::Text("CPU 実測: %.2f FPS    フレーム平均: %.3f ms    最大: %.3f ms", measuredFps, frameAverage, frameMaximum);
+	// 直近のフレーム時間の推移。平均や最大の数字では分からない、引っかかりの出方を見る
+	{
+		// 縦軸の下限。60FPS の2フレーム分より小さくしないことで、普段の揺れが大きく見えないようにする
+		constexpr float kGraphMinimumScaleMs = 1000.0f / 30.0f;
+		constexpr float kGraphHeight = 80.0f;
+		const CpuHistory& history = cpuHistory_[static_cast<uint32_t>(CpuSection::Frame)];
+		// 一杯になるまでは先頭から、一杯になった後は一番古い所から読む
+		const int offset = history.count == kCpuHistoryLength ? static_cast<int>(history.next) : 0;
+		char overlay[64] = {};
+		snprintf(overlay, sizeof(overlay), "フレーム時間（縦の上限 %.1f ms）", (std::max)(frameMaximum, kGraphMinimumScaleMs));
+		ImGui::PlotLines("##FrameTimeGraph", history.samples.data(), static_cast<int>(history.count), offset, overlay,
+			0.0f, (std::max)(frameMaximum, kGraphMinimumScaleMs), ImVec2(-1.0f, kGraphHeight));
+	}
 	float measuredAverage = 0.0f;
 	for (CpuSection section : { CpuSection::Update, CpuSection::RenderCommands, CpuSection::ImGui,
 		CpuSection::ExecutePresent, CpuSection::GpuWait, CpuSection::FpsWait })
