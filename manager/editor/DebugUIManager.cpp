@@ -1,4 +1,5 @@
 #include "DebugUIManager.h"
+#include "EditorIcons.h"
 
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
@@ -612,12 +613,12 @@ void DebugUIManager::DrawSettings()
 	{
 		SettingsStore* store = SettingsStore::GetInstance();
 		const bool dirty = store->IsDirty();
-		if (ImGui::Button(dirty ? "設定を保存 *" : "設定を保存"))
+		if (ImGui::Button(dirty ? ICON_FA_FLOPPY_DISK " 設定を保存 *" : ICON_FA_FLOPPY_DISK " 設定を保存"))
 		{
 			store->Save();
 		}
 		ImGui::SameLine();
-		if (ImGui::Button("保存した設定を読み込む"))
+		if (ImGui::Button(ICON_FA_FOLDER_OPEN " 保存した設定を読み込む"))
 		{
 			store->Reload();
 		}

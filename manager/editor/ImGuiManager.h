@@ -60,5 +60,7 @@ private:
 
 	// FiraMono フォントの相対パス
 	std::string FiraMonoFontPath_ = "fonts/FiraMono-Medium.ttf";
+	// アイコン用フォント（Font Awesome Free Solid）。エディタのボタンなどに使う
+	std::string IconFontPath_ = "fonts/fa-solid-900.ttf";
 };
 } // namespace KCE

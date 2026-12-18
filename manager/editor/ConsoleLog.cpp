@@ -1,4 +1,5 @@
 #include "ConsoleLog.h"
+#include "EditorIcons.h"
 
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
@@ -85,13 +86,13 @@ void ConsoleLog::Draw([[maybe_unused]] bool* open)
 	}
 
 	// ツールバー（ログクリアなど）
-	if (ImGui::Button("消す"))
+	if (ImGui::Button(ICON_FA_TRASH " 消す"))
 	{
 		Clear();
 	}
 	ImGui::SameLine();
 	bool scroll_to_bottom = false;
-	if (ImGui::Button("一番下へ"))
+	if (ImGui::Button(ICON_FA_ARROW_DOWN " 一番下へ"))
 	{
 		scroll_to_bottom = true;
 	}

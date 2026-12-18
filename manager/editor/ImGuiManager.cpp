@@ -1,4 +1,5 @@
 #include "ImGuiManager.h"
+#include "EditorIcons.h"
 
 #include "externals/imgui/imgui.h"
 #include "externals/imgui/imgui_internal.h"
@@ -72,6 +73,31 @@ bool MergeJapaneseSystemFont(ImGuiIO& io, float fontSize)
 		return io.Fonts->AddFontFromFileTTF(fontPath.string().c_str(), fontSize, &config, ranges.Data) != nullptr;
 	}
 	return false;
+}
+
+/**
+ * @brief アイコンフォント（Font Awesome）を、今のフォントに重ねて足す。
+ * @param io ImGui の IO
+ * @param fontSize 重ねる先と同じ大きさ
+ * @param iconFontFile アプリの Resources からのパス
+ * @return 重ねられたら true。ファイルが無ければ false（アイコンは □ になるだけで動く）
+ */
+bool MergeIconFont(ImGuiIO& io, float fontSize, const std::string& iconFontFile)
+{
+	const std::filesystem::path fontPath = PathManager::ResolveApplicationResource(iconFontFile);
+	if (!std::filesystem::exists(fontPath))
+	{
+		return false;
+	}
+
+	// 範囲はフォントアトラスを作るときまで読まれるので static で持つ（0 終わり）
+	static const ImWchar ranges[] = { ICON_FA_RANGE_MIN, ICON_FA_RANGE_MAX, 0 };
+
+	ImFontConfig config;
+	config.MergeMode = true;
+	// アイコンごとに幅がばらつくので、文字の幅をそろえて文字列との並びを安定させる
+	config.GlyphMinAdvanceX = fontSize;
+	return io.Fonts->AddFontFromFileTTF(fontPath.string().c_str(), fontSize, &config, ranges) != nullptr;
 }
 
 // 強調色。選んでいる所と、オンになっている所にだけ使う
@@ -243,6 +269,9 @@ void ImGuiManager::Initialize([[maybe_unused]] WinApp* winApp, [[maybe_unused]] 
 
 	// FiraMono には日本語の文字が入っていないので、Windows の日本語フォントを重ねる
 	MergeJapaneseSystemFont(io, fontSize);
+
+	// アイコンは日本語の後に重ねる（範囲が重ならないので順番は見た目に影響しない）
+	MergeIconFont(io, fontSize, IconFontPath_);
 
 	// SRVの確保とインデックスの取得
 	uint32_t srvIndex = srvManager_->Allocate();

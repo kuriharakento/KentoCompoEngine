@@ -1,4 +1,5 @@
 #include "GameObjectEditor.h"
+#include "manager/editor/EditorIcons.h"
 #include "manager/editor/EditorWidgets.h"
 #include "base/PathManager.h"
 #include "engine/gameobject/base/GameObject.h"
@@ -367,11 +368,11 @@ void GameObjectEditor::DrawObjectNode(GameObject* obj, PendingActions& actions)
 			DrawCreateMenu(obj, actions);
 			ImGui::EndMenu();
 		}
-		if (ImGui::MenuItem("複製", "Ctrl+D"))
+		if (ImGui::MenuItem(ICON_FA_COPY " 複製", "Ctrl+D"))
 		{
 			actions.toDuplicate = obj;
 		}
-		if (ImGui::MenuItem("削除"))
+		if (ImGui::MenuItem(ICON_FA_TRASH " 削除"))
 		{
 			actions.toDelete = obj;
 		}
