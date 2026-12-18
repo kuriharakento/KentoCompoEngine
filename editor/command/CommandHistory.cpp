@@ -2,6 +2,7 @@
 
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
+#include "manager/editor/EditorIcons.h"
 #endif
 
 namespace KCE
@@ -173,7 +174,7 @@ void CommandHistory::DrawImGui()
 	ImGui::TextDisabled("Redo: %zu", redoStack_.size());
 
 	ImGui::BeginDisabled(!CanUndo());
-	if (ImGui::Button("Undo"))
+	if (ImGui::Button(ICON_FA_ROTATE_LEFT " Undo"))
 	{
 		Undo();
 	}
@@ -182,14 +183,14 @@ void CommandHistory::DrawImGui()
 	ImGui::SameLine();
 
 	ImGui::BeginDisabled(!CanRedo());
-	if (ImGui::Button("Redo"))
+	if (ImGui::Button(ICON_FA_ROTATE_RIGHT " Redo"))
 	{
 		Redo();
 	}
 	ImGui::EndDisabled();
 
 	ImGui::SameLine();
-	if (ImGui::Button("履歴を消す"))
+	if (ImGui::Button(ICON_FA_TRASH " 履歴を消す"))
 	{
 		Clear();
 	}

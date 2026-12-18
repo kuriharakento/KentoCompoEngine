@@ -1,5 +1,6 @@
 #include "sequencer/editor/SequencerEditor.h"
 #include "manager/editor/EditorWidgets.h"
+#include "manager/editor/EditorIcons.h"
 
 #include "base/Camera.h"
 #include "manager/scene/CameraManager.h"
@@ -1671,7 +1672,7 @@ void SequencerEditor::DrawToolbar()
 	DrawToolbarSeparator();
 
 	// --- 再生操作 ---
-	if (ImGui::Button("|<"))
+	if (ImGui::Button(ICON_FA_BACKWARD_STEP))
 	{
 		player_.Seek(0.0f);
 	}
@@ -1680,20 +1681,20 @@ void SequencerEditor::DrawToolbar()
 
 	// 再生と一時停止で文字の幅が変わっても、右のボタンがずれないよう幅を揃える
 	const bool isPlaying = player_.IsPlaying();
-	if (ImGui::Button(isPlaying ? "一時停止###PlayPause" : "再生###PlayPause", ImVec2(ButtonWidth("一時停止"), 0.0f)))
+	if (ImGui::Button(isPlaying ? ICON_FA_PAUSE " 一時停止###PlayPause" : ICON_FA_PLAY " 再生###PlayPause", ImVec2(ButtonWidth(ICON_FA_PAUSE " 一時停止"), 0.0f)))
 	{
 		if (isPlaying) { player_.Pause(); }
 		else { player_.Resume(); }
 	}
 	ImGui::SameLine();
 
-	if (ImGui::Button("停止"))
+	if (ImGui::Button(ICON_FA_STOP " 停止"))
 	{
 		player_.Stop();
 	}
 	ImGui::SameLine();
 
-	if (ImGui::Button(">|"))
+	if (ImGui::Button(ICON_FA_FORWARD_STEP))
 	{
 		// 純関数契約が守られていれば、これだけで最終状態になる
 		player_.SkipToEnd();
@@ -1733,10 +1734,10 @@ void SequencerEditor::DrawToolbar()
 	}
 
 	// --- Undo/Redo --- 右端
-	AlignButtonsRight({ "Undo", "Redo" });
+	AlignButtonsRight({ ICON_FA_ROTATE_LEFT " Undo", ICON_FA_ROTATE_RIGHT " Redo" });
 	CommandHistory* history = CommandHistory::GetInstance();
 	ImGui::BeginDisabled(!history->CanUndo());
-	if (ImGui::Button("Undo"))
+	if (ImGui::Button(ICON_FA_ROTATE_LEFT " Undo"))
 	{
 		history->Undo();
 		player_.EvaluateCurrentTime();
@@ -1745,7 +1746,7 @@ void SequencerEditor::DrawToolbar()
 	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) { ImGui::SetTooltip("Ctrl+Z"); }
 	ImGui::SameLine();
 	ImGui::BeginDisabled(!history->CanRedo());
-	if (ImGui::Button("Redo"))
+	if (ImGui::Button(ICON_FA_ROTATE_RIGHT " Redo"))
 	{
 		history->Redo();
 		player_.EvaluateCurrentTime();
@@ -4198,7 +4199,7 @@ void SequencerEditor::DrawMenuBar()
 				ImGui::EndMenu();
 			}
 			ImGui::Separator();
-			if (ImGui::MenuItem("保存", "Ctrl+S"))
+			if (ImGui::MenuItem(ICON_FA_FLOPPY_DISK " 保存", "Ctrl+S"))
 			{
 				SaveSequenceFile(filePath_);
 			}
