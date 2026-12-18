@@ -61,6 +61,9 @@ std::unique_ptr<ILevelElement> CreateFromJson(const nlohmann::json& entry, const
 	if (entry.contains("anchor") && ReadFloats(entry["anchor"], 2, values)) { sprite->SetAnchorPoint({ values[0], values[1] }); }
 	if (entry.contains("color") && ReadFloats(entry["color"], 4, values)) { sprite->SetColor({ values[0], values[1], values[2], values[3] }); }
 	if (entry.contains("rotation") && entry["rotation"].is_number()) { sprite->SetRotation(entry["rotation"].get<float>()); }
+	// 9 スライスの枠（左・上・右・下のピクセル）。書いてなければ普通の四角
+	if (entry.contains("border") && ReadFloats(entry["border"], 4, values)) { sprite->SetBorder({ values[0], values[1], values[2], values[3] }); }
+	if (entry.contains("fillCenter") && entry["fillCenter"].is_boolean()) { sprite->SetFillCenter(entry["fillCenter"].get<bool>()); }
 	const bool flipX = entry.contains("flipX") && entry["flipX"].is_boolean() && entry["flipX"].get<bool>();
 	sprite->SetFlipX(flipX);
 	const int order = (entry.contains("order") && entry["order"].is_number_integer()) ? entry["order"].get<int>() : 0;
@@ -132,6 +135,13 @@ nlohmann::ordered_json SpriteElement::Serialize() const
 	json["anchor"] = { sprite_->GetAnchorPoint().x, sprite_->GetAnchorPoint().y };
 	const Vector4& color = sprite_->GetColor();
 	json["color"] = { color.x, color.y, color.z, color.w };
+	// 9 スライスは使うときだけ書く（使わない既存のステージの JSON を増やさない）
+	if (sprite_->GetBorder().IsActive())
+	{
+		const SpriteBorder& border = sprite_->GetBorder();
+		json["border"] = { border.left, border.top, border.right, border.bottom };
+		json["fillCenter"] = sprite_->GetFillCenter();
+	}
 	json["flipX"] = sprite_->GetFlipX();
 	json["order"] = order_;
 	return json;
@@ -206,6 +216,14 @@ void SpriteElement::DrawInspector(const SelectionItem& selected)
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("位置の基準になる点。0,0 が左上、0.5,0.5 が中心"); }
 	Vector4 color = sprite_->GetColor();
 	if (ImGui::ColorEdit4(KCE::EditorWidgets::Property("色"), &color.x)) { sprite_->SetColor(color); }
+	SpriteBorder border = sprite_->GetBorder();
+	if (ImGui::DragFloat4(KCE::EditorWidgets::Property("9スライス枠"), &border.left, 0.5f, 0.0f, 4096.0f)) { sprite_->SetBorder(border); }
+	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("左・上・右・下の太さ（ピクセル）。0 以外にすると、枠を伸ばさず中央だけ伸ばす"); }
+	if (border.IsActive())
+	{
+		bool fillCenter = sprite_->GetFillCenter();
+		if (ImGui::Checkbox(KCE::EditorWidgets::Property("中央を描く"), &fillCenter)) { sprite_->SetFillCenter(fillCenter); }
+	}
 	bool flipX = sprite_->GetFlipX();
 	if (ImGui::Checkbox(KCE::EditorWidgets::Property("左右反転"), &flipX)) { sprite_->SetFlipX(flipX); }
 	int order = order_;

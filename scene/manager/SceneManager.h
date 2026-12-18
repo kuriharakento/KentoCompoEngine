@@ -58,6 +58,8 @@ public: //アクセッサ
 	CameraManager* GetCameraManager() const { return context_.cameraManager; }
 	//スプライト共通部の取得
 	SpriteCommon* GetSpriteCommon() const { return context_.spriteCommon; }
+	GlyphAtlas* GetGlyphAtlas() const { return context_.glyphAtlas; }
+	TextSpritePipeline* GetTextSpritePipeline() const { return context_.textSpritePipeline; }
 	//3Dオブジェクト共通部の取得
 	Object3dCommon* GetObject3dCommon() const { return context_.object3dCommon; }
 	//ライトマネージャーの取得

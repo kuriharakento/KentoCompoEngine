@@ -13,6 +13,22 @@ class SpriteCommon;
 class FrameConstantAllocator;
 
 /**
+ * @brief 9 スライスの枠の太さ（ピクセル）
+ * @details 画像の外側から、この太さぶんを「枠」として扱う。四隅は伸ばさず、辺は一方向だけ、中央は両方向に伸ばす。
+ *          太さは、画像の上でも画面の上でも同じピクセル数になる（拡大縮小しない）
+ */
+struct SpriteBorder
+{
+	float left = 0.0f;
+	float top = 0.0f;
+	float right = 0.0f;
+	float bottom = 0.0f;
+
+	/** @return どれか1辺でも太さがあれば真 */
+	bool IsActive() const { return left > 0.0f || top > 0.0f || right > 0.0f || bottom > 0.0f; }
+};
+
+/**
  * @brief スプライトクラス
  * @details 2Dテクスチャを画面に描画するためのクラス。
  *          頂点バッファ、インデックスバッファ、マテリアルなどを管理する。
@@ -131,6 +147,14 @@ public: // アクセッサ
 	void SetTexture(const std::string& filePath);
 
 	/**
+	 * @brief ファイルではなく、すでに作ってある SRV をテクスチャにする（RenderTexture の絵を貼る用）
+	 * @details 大きさと切り出しは、渡した画像の大きさに合わせる。SRV の持ち主（RenderTexture）は、このスプライトより長生きさせること
+	 * @param srvIndex SrvManager の番号（RenderTexture::GetSRVIndex）
+	 * @param dimension 画像の大きさ（ピクセル）
+	 */
+	void SetTextureFromSrvIndex(uint32_t srvIndex, const KCE::Vector2& dimension);
+
+	/**
 	 * @brief 座標の設定
 	 * @param position 新しい座標
 	 */
@@ -185,6 +209,23 @@ public: // アクセッサ
 	void SetTextureSize(const KCE::Vector2& textureSize) { textureSize_ = textureSize; }
 
 	/**
+	 * @brief 9 スライスの枠の設定
+	 * @details 太さが 1 辺でもあれば、画像を 9 枚に分けて描く。大きさ（SetSize）を変えても、四隅の見た目は変わらない。
+	 *          ラジアルワイプ中は、ワイプが優先される（枠は使われない）。
+	 *          大きさや切り出しより枠が太いときは、左右（上下）の比を保って縮める
+	 * @param border 枠の太さ（ピクセル）。すべて 0 なら普通の四角に戻る
+	 */
+	void SetBorder(const SpriteBorder& border) { border_ = border; }
+	/** @brief 9 スライスの枠の太さ */
+	const SpriteBorder& GetBorder() const { return border_; }
+	/**
+	 * @brief 9 スライスの中央を描くか
+	 * @details 偽にすると、枠だけを描いて中央は抜く（枠線だけのパネル用）
+	 */
+	void SetFillCenter(bool fill) { fillCenter_ = fill; }
+	bool GetFillCenter() const { return fillCenter_; }
+
+	/**
 	 * @brief ラジアルワイプ（扇形に切り抜いて表示）の設定
 	 * @details 画像の中心から、開始角度の向きを起点に、割合ぶんだけ扇形に表示する。
 	 *          角度は真上が 0 で、時計回りに増える。1 なら全部、0 なら何も描かない
@@ -208,6 +249,13 @@ private: // メンバ関数
 	 * @details アンカーポイント、フリップ、テクスチャ座標を反映する
 	 */
 	void UpdateVertexData();
+
+	/**
+	 * @brief 9 スライスの頂点データの更新
+	 * @details 0〜1 の単位四角の上で、枠の太さを大きさで割った位置に 4x4 の頂点を並べる。
+	 *          大きさはワールド行列の拡大で掛かるので、枠の太さは画面上でピクセルのまま変わらない
+	 */
+	void UpdateSlicedVertexData();
 
 	/**
 	 * @brief ラジアルワイプの頂点データの更新
@@ -283,6 +331,11 @@ private: // メンバ変数
 
 	// テクスチャ切り出しサイズ
 	KCE::Vector2 textureSize_ = { 0.0f,0.0f };
+
+	// 9 スライスの枠。すべて 0 なら使わない
+	SpriteBorder border_;
+	// 9 スライスの中央を描くか
+	bool fillCenter_ = true;
 
 	// ラジアルワイプ。1 なら通常の四角
 	float fillAmount_ = 1.0f;

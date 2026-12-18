@@ -27,6 +27,9 @@ constexpr uint32_t kRenderLayerMonitorScreenIndex = 1;
 /** @brief 平面反射する面用レイヤーの番号 */
 constexpr uint32_t kRenderLayerReflectorIndex = 2;
 
+/** @brief UI キャンバスに置く 3D の物のレイヤー番号。本編のシーンには描かず、UI 用のビューだけが描く */
+constexpr uint32_t kRenderLayerUIIndex = 3;
+
 /** @brief アプリ用レイヤーの開始番号。0〜7はエンジン用に予約する */
 constexpr uint32_t kRenderLayerFirstAppIndex = 8;
 
@@ -54,6 +57,12 @@ constexpr RenderLayerMask kRenderLayerMonitorScreen = MakeRenderLayerMask(kRende
 
 /** @brief 平面反射する面用レイヤー */
 constexpr RenderLayerMask kRenderLayerReflector = MakeRenderLayerMask(kRenderLayerReflectorIndex);
+
+/** @brief UI キャンバスに置く 3D の物のレイヤー */
+constexpr RenderLayerMask kRenderLayerUI = MakeRenderLayerMask(kRenderLayerUIIndex);
+
+/** @brief 本編のシーンが描くレイヤー。UI 用の物は含めない */
+constexpr RenderLayerMask kRenderLayerMainScene = kRenderLayerAll & ~kRenderLayerUI;
 
 /**
  * @brief アプリでの使い方

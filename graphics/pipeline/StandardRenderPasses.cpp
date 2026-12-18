@@ -344,7 +344,8 @@ void LightingPass::Execute(const RenderPassContext& ctx)
 		sceneColor->GetRTVHandle(),
 		ctx.lightManager,
 		ctx.shadowMapManager,
-		ctx.frameConstantAllocator);
+		ctx.frameConstantAllocator,
+		ctx.view->IsTransparentBackground());
 }
 
 ///=============================================================================
@@ -421,6 +422,11 @@ void ForwardOpaquePass::Execute(const RenderPassContext& ctx)
 void SkyboxPass::Execute(const RenderPassContext& ctx)
 {
 	if (!ctx.skybox)
+	{
+		return;
+	}
+	// UI 用のビューなど、背景を描きたくないビューは省く
+	if (ctx.view && !ctx.view->IsPassEnabled(RenderViewPass::Skybox))
 	{
 		return;
 	}
@@ -763,6 +769,12 @@ void Sprite2DPass::Execute(const RenderPassContext& ctx)
 	}
 
 	ApplyCommon2DRenderingSetting(ctx);
+	// ビューが 2D の描き方を決めているとき（UI エディタのプレビュー）は、その処理だけ
+	if (ctx.view && ctx.view->HasCustom2DDraw())
+	{
+		ctx.view->DrawCustom2D();
+		return;
+	}
 	// Level に置いたスプライトは、シーンの 2D より奥に描く
 	if (ctx.spriteLayer)
 	{

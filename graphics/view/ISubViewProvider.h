@@ -22,9 +22,10 @@ public:
 	 * @param name デバッグ用の名前
 	 * @param width 幅（ピクセル）
 	 * @param height 高さ（ピクセル）
+	 * @param transparentBackground 真なら背景をアルファ 0 のままにする（UI のモデルだけを描いて、画面へ重ねる用）
 	 * @return 作ったビュー（所有しない）。DestroySubView まで有効
 	 */
-	virtual RenderView* CreateSubView(const std::string& name, uint32_t width, uint32_t height) = 0;
+	virtual RenderView* CreateSubView(const std::string& name, uint32_t width, uint32_t height, bool transparentBackground = false) = 0;
 
 	/**
 	 * @brief CreateSubView で作ったビューを登録解除して破棄する

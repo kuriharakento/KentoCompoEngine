@@ -155,7 +155,7 @@ void DeferredRenderer::EndGeometryPass(GBuffer* gBuffer)
 	gBuffer->EndGeometryPass();
 }
 
-D3D12_GPU_VIRTUAL_ADDRESS DeferredRenderer::UpdateCameraBuffer(Camera* camera, FrameConstantAllocator* allocator)
+D3D12_GPU_VIRTUAL_ADDRESS DeferredRenderer::UpdateCameraBuffer(Camera* camera, FrameConstantAllocator* allocator, bool transparentBackground)
 {
 	if (!camera || !cameraData_) return cameraBuffer_->GetGPUVirtualAddress();
 
@@ -174,7 +174,7 @@ D3D12_GPU_VIRTUAL_ADDRESS DeferredRenderer::UpdateCameraBuffer(Camera* camera, F
 	}
 
 	data->worldPos = camera->GetTranslate();
-	data->padding0 = 0.0f;
+	data->transparentBackground = transparentBackground ? 1.0f : 0.0f;
 	data->viewMatrix = camera->GetViewMatrix();
 	data->projMatrix = camera->GetProjectionMatrix();
 	data->invViewMatrix = Inverse(data->viewMatrix);
@@ -290,7 +290,8 @@ void DeferredRenderer::ExecuteLightPass(
 	D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle,
 	LightManager* lightManager,
 	ShadowMapManager* shadowMapManager,
-	FrameConstantAllocator* allocator
+	FrameConstantAllocator* allocator,
+	bool transparentBackground
 )
 {
 	if (!gBuffer || !lightManager)
@@ -301,7 +302,7 @@ void DeferredRenderer::ExecuteLightPass(
 	auto* commandList = dxCommon_->GetCommandList();
 
 	// バッファ更新
-	const D3D12_GPU_VIRTUAL_ADDRESS cameraAddress = UpdateCameraBuffer(camera, allocator);
+	const D3D12_GPU_VIRTUAL_ADDRESS cameraAddress = UpdateCameraBuffer(camera, allocator, transparentBackground);
 	const D3D12_GPU_VIRTUAL_ADDRESS lightAddress = UpdateLightBuffer(lightManager, shadowMapManager,
 		camera ? camera->GetTranslate() : Vector3{}, allocator);
 

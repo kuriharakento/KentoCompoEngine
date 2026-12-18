@@ -265,6 +265,15 @@ namespace KCE
 		KCE::Vector2 GetMousePosition() const;
 
 		/**
+		 * @brief マウス位置を、仮想画面（スプライトの 1920x1080 など）の座標で返す
+		 * @details GetMousePosition は実際のクライアント領域のピクセル。窓が 1920x1080 でないと、
+		 *          スプライトの座標（仮想画面を窓いっぱいに引き伸ばして描く）とずれる。2D の当たり判定にはこちらを使う
+		 * @param virtualWidth 仮想画面の幅
+		 * @param virtualHeight 仮想画面の高さ
+		 */
+		KCE::Vector2 GetMousePositionInVirtualScreen(float virtualWidth, float virtualHeight) const;
+
+		/**
 		 * @brief エディタUIによる入力の横取りを有効にするか設定
 		 *
 		 * 有効な場合、ImGuiがキーボード／マウスを掴んでいる間、

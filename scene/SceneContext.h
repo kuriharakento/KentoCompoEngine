@@ -17,6 +17,8 @@ class VolumetricLightRenderer;
 class PlanarReflection;
 class Text3DRenderer;
 class SpriteLayer;
+class GlyphAtlas;
+class TextSpritePipeline;
 class DirectXCommon;
 class SrvManager;
 
@@ -47,5 +49,8 @@ struct SceneContext
 	SrvManager* srvManager = nullptr;
 	// 名前を付けて置く 2D スプライトの置き場（Level のスプライト要素とシーケンサのトラックが使う）
 	SpriteLayer* sprites = nullptr;
+	// UI の文字（UILabel）を描くのに使う。どちらも所有しない
+	GlyphAtlas* glyphAtlas = nullptr;
+	TextSpritePipeline* textSpritePipeline = nullptr;
 };
 } // namespace KCE

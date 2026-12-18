@@ -13,10 +13,19 @@ namespace KCE
 constexpr int kVertexCount = 4;
 // 四角のスプライトのインデックス数
 constexpr int kIndexCount = 6;
+// 9 スライスの頂点は、縦横とも 4 本の線の交点（4x4）。マスは 3x3
+constexpr int kSliceLines = 4;
+constexpr int kSliceCells = 3;
+// 9 スライスの頂点数とインデックス数（マス 9 つ、1 マスは三角形 2 つ）
+constexpr int kSliceVertexCount = kSliceLines * kSliceLines;
+constexpr int kSliceIndexCount = kSliceCells * kSliceCells * 6;
 // ラジアルワイプの最大の頂点数（中心 + 開始の辺 + 角4つ + 終わりの辺）
-constexpr int kMaxVertexCount = 8;
+constexpr int kRadialMaxVertexCount = 8;
 // ラジアルワイプの最大のインデックス数（三角形 6 つ）
-constexpr int kMaxIndexCount = 18;
+constexpr int kRadialMaxIndexCount = 18;
+// バッファは、ラジアルワイプと 9 スライスのうち、大きい方に合わせる
+constexpr int kMaxVertexCount = kSliceVertexCount > kRadialMaxVertexCount ? kSliceVertexCount : kRadialMaxVertexCount;
+constexpr int kMaxIndexCount = kSliceIndexCount > kRadialMaxIndexCount ? kSliceIndexCount : kRadialMaxIndexCount;
 constexpr float kTwoPi = 6.28318530718f;
 // Z座標のデフォルト値
 constexpr float kDefaultZ = 0.0f;
@@ -135,6 +144,16 @@ void Sprite::SetTexture(const std::string& filePath)
 	UpdateMatrix();
 }
 
+void Sprite::SetTextureFromSrvIndex(uint32_t srvIndex, const KCE::Vector2& dimension)
+{
+	textureIndex_ = srvIndex;
+	textureDimension_ = dimension;
+	textureLeftTop_ = { 0.0f, 0.0f };
+	textureSize_ = dimension;
+	size_ = dimension;
+	UpdateMatrix();
+}
+
 void Sprite::CreateVertexData()
 {
 	// MaterialResourceを作成
@@ -210,6 +229,12 @@ void Sprite::UpdateVertexData()
 		UpdateRadialVertexData();
 		return;
 	}
+	// 9 スライス。大きさと画像が分かっているときだけ（割り算があるので）
+	if (border_.IsActive() && size_.x > 0.0f && size_.y > 0.0f && textureDimension_.x > 0.0f && textureDimension_.y > 0.0f)
+	{
+		UpdateSlicedVertexData();
+		return;
+	}
 	// 通常の四角に戻す（扇のあとで、インデックスを四角用に直す）
 	drawIndexCount_ = kIndexCount;
 	indexData_[0] = 0;		indexData_[1] = 1;		indexData_[2] = 2;
@@ -260,6 +285,87 @@ void Sprite::UpdateVertexData()
 	vertexData_[1].normal = { 0.0f, 0.0f, kNormalZ };
 	vertexData_[2].normal = { 0.0f, 0.0f, kNormalZ };
 	vertexData_[3].normal = { 0.0f, 0.0f, kNormalZ };
+}
+
+namespace
+{
+/** @brief 両側の枠の合計が全体より太いとき、比を保って全体に収まるよう縮める */
+void ShrinkToFit(float& first, float& second, float total)
+{
+	const float sum = first + second;
+	if (sum > total && sum > 0.0f)
+	{
+		const float scale = total / sum;
+		first *= scale;
+		second *= scale;
+	}
+}
+} // namespace
+
+void Sprite::UpdateSlicedVertexData()
+{
+	// 画面上の枠の太さ（大きさに収める）と、画像上の枠の太さ（切り出しに収める）
+	float screenLeft = border_.left, screenRight = border_.right, screenTop = border_.top, screenBottom = border_.bottom;
+	ShrinkToFit(screenLeft, screenRight, size_.x);
+	ShrinkToFit(screenTop, screenBottom, size_.y);
+	float texBorderLeft = border_.left, texBorderRight = border_.right, texBorderTop = border_.top, texBorderBottom = border_.bottom;
+	ShrinkToFit(texBorderLeft, texBorderRight, textureSize_.x);
+	ShrinkToFit(texBorderTop, texBorderBottom, textureSize_.y);
+
+	// 線の位置。単位四角（0〜1）と、UV
+	const float unitX[kSliceLines] = { 0.0f, screenLeft / size_.x, 1.0f - screenRight / size_.x, 1.0f };
+	const float unitY[kSliceLines] = { 0.0f, screenTop / size_.y, 1.0f - screenBottom / size_.y, 1.0f };
+	const float texLeft = textureLeftTop_.x;
+	const float texTop = textureLeftTop_.y;
+	const float u[kSliceLines] = {
+		texLeft / textureDimension_.x,
+		(texLeft + texBorderLeft) / textureDimension_.x,
+		(texLeft + textureSize_.x - texBorderRight) / textureDimension_.x,
+		(texLeft + textureSize_.x) / textureDimension_.x };
+	const float v[kSliceLines] = {
+		texTop / textureDimension_.y,
+		(texTop + texBorderTop) / textureDimension_.y,
+		(texTop + textureSize_.y - texBorderBottom) / textureDimension_.y,
+		(texTop + textureSize_.y) / textureDimension_.y };
+
+	// 頂点。左右・上下反転は、位置を鏡に映す（UV はそのまま）
+	for (int row = 0; row < kSliceLines; ++row)
+	{
+		for (int column = 0; column < kSliceLines; ++column)
+		{
+			const float x = (isFlipX_ ? 1.0f - unitX[column] : unitX[column]) - anchorPoint_.x;
+			const float y = (isFlipY_ ? 1.0f - unitY[row] : unitY[row]) - anchorPoint_.y;
+			VertexData& vertex = vertexData_[row * kSliceLines + column];
+			vertex.position = { x, y, kDefaultZ, kDefaultW };
+			vertex.texcoord = { u[column], v[row] };
+			vertex.normal = { 0.0f, 0.0f, kNormalZ };
+		}
+	}
+
+	// マスごとに三角形 2 つ。中央を抜くときは、真ん中のマスを飛ばす
+	uint32_t count = 0;
+	for (int row = 0; row < kSliceCells; ++row)
+	{
+		for (int column = 0; column < kSliceCells; ++column)
+		{
+			if (!fillCenter_ && row == 1 && column == 1)
+			{
+				continue;
+			}
+			const uint32_t topLeft = static_cast<uint32_t>(row * kSliceLines + column);
+			const uint32_t topRight = topLeft + 1;
+			const uint32_t bottomLeft = topLeft + kSliceLines;
+			const uint32_t bottomRight = bottomLeft + 1;
+			// 普通の四角（左下・左上・右下 / 左上・右上・右下 を、(0,1,2)(1,3,2) で作る）と同じ向きにする
+			indexData_[count++] = bottomLeft;
+			indexData_[count++] = topLeft;
+			indexData_[count++] = bottomRight;
+			indexData_[count++] = topLeft;
+			indexData_[count++] = topRight;
+			indexData_[count++] = bottomRight;
+		}
+	}
+	drawIndexCount_ = count;
 }
 
 void Sprite::UpdateRadialVertexData()

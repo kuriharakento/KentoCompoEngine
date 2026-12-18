@@ -107,7 +107,8 @@ public:
 		D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle,
 		LightManager* lightManager,
 		ShadowMapManager* shadowMapManager,
-		FrameConstantAllocator* allocator = nullptr
+		FrameConstantAllocator* allocator = nullptr,
+		bool transparentBackground = false
 	);
 
 	GBufferPipeline* GetGBufferPipeline() { return gBufferPipeline_.get(); }
@@ -115,7 +116,7 @@ public:
 private:
 	void CreateCameraBuffer();
 	/** @return ライトパスに渡すカメラ定数の GPU アドレス */
-	D3D12_GPU_VIRTUAL_ADDRESS UpdateCameraBuffer(Camera* camera, FrameConstantAllocator* allocator);
+	D3D12_GPU_VIRTUAL_ADDRESS UpdateCameraBuffer(Camera* camera, FrameConstantAllocator* allocator, bool transparentBackground);
 	void CreateLightBuffer();
 	/**
 	 * @brief ライトをGPUへ詰める。ポイントライトは、影のあるもの、次にカメラへ届きやすい順で最大 kMaxPointLights 個
@@ -135,7 +136,8 @@ private:
 	struct CameraDataForGPU
 	{
 		Vector3 worldPos;
-		float padding0;
+		// 1 なら、何も描かれていない画素を塗らない（アルファ 0 のまま残す）。シェーダーの transparentBackground と一致させる
+		float transparentBackground;
 		Matrix4x4 viewMatrix;
 		Matrix4x4 projMatrix;
 		Matrix4x4 invViewMatrix;

@@ -1322,7 +1322,9 @@ static LRESULT CALLBACK ImGui_ImplWin32_WndProcHandler_PlatformWindow(HWND hWnd,
         {
         case WM_CLOSE:
             viewport->PlatformRequestClose = true;
-            break;
+            // DefWindowProc に渡すと OS の窓が破棄される。未保存の確認で閉じずに残す窓（EditorWindow）が、
+            // 見えないまま残ってモーダルが全体を塞ぐ。破棄は ImGui が窓を描かなくなったときに任せる
+            return 0;
         case WM_MOVE:
             viewport->PlatformRequestMove = true;
             break;

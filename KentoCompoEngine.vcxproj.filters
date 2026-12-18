@@ -127,6 +127,9 @@
     <Filter Include="graphics">
       <UniqueIdentifier>{2D47B073-0643-0391-642F-FA07997FF20A}</UniqueIdentifier>
     </Filter>
+    <Filter Include="ui">
+      <UniqueIdentifier>{7B2D5E41-3C8A-4F6D-9A10-5E2B7C9D4A63}</UniqueIdentifier>
+    </Filter>
     <Filter Include="graphics\2d">
       <UniqueIdentifier>{F6565E11-F4C9-D8AF-6A4B-505C88C3AACF}</UniqueIdentifier>
     </Filter>
@@ -333,6 +336,21 @@
     <ClCompile Include="editor\EditorContext.cpp">
       <Filter>editor</Filter>
     </ClCompile>
+    <ClCompile Include="editor\UIEditor.cpp">
+      <Filter>editor</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\UIWidgetDesc.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\UILayoutBuilder.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\UILayout.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="editor\Scene2DGizmo.cpp">
+      <Filter>editor</Filter>
+    </ClCompile>
     <ClCompile Include="editor\SceneGizmo.cpp">
       <Filter>editor</Filter>
     </ClCompile>
@@ -518,6 +536,24 @@
     </ClCompile>
     <ClCompile Include="graphics\2d\Sprite.cpp">
       <Filter>graphics\2d</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\UIElement.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\UICanvas.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\UIImage.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\UILabel.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\UIButton.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\UIGauge.cpp">
+      <Filter>ui</Filter>
     </ClCompile>
     <ClCompile Include="graphics\2d\SpriteLayer.cpp">
       <Filter>graphics\2d</Filter>
@@ -986,6 +1022,24 @@
     <ClInclude Include="editor\EditorContext.h">
       <Filter>editor</Filter>
     </ClInclude>
+    <ClInclude Include="editor\UIEditor.h">
+      <Filter>editor</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIWidgetDesc.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UILayoutBuilder.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UILayout.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="editor\Scene2DGizmo.h">
+      <Filter>editor</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIRectEdit.h">
+      <Filter>ui</Filter>
+    </ClInclude>
     <ClInclude Include="editor\SceneGizmo.h">
       <Filter>editor</Filter>
     </ClInclude>
@@ -1261,6 +1315,39 @@
     </ClInclude>
     <ClInclude Include="graphics\2d\SpriteLayer.h">
       <Filter>graphics\2d</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIRect.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIInput.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIFocus.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIResources.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIElement.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UICanvas.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIImage.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UILabel.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIButton.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIGauge.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UISpriteLayout.h">
+      <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="graphics\2d\SpriteAnimationClip.h">
       <Filter>graphics\2d</Filter>

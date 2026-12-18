@@ -21,8 +21,10 @@ void RenderView::Initialize(
 	const std::string& name,
 	uint32_t width,
 	uint32_t height,
-	DXGI_FORMAT colorFormat)
+	DXGI_FORMAT colorFormat,
+	bool transparentBackground)
 {
+	transparentBackground_ = transparentBackground;
 	dxCommon_ = dxCommon;
 	srvManager_ = srvManager;
 	name_ = name;
@@ -34,7 +36,10 @@ void RenderView::Initialize(
 	gBuffer_ = std::make_unique<GBuffer>();
 	gBuffer_->Initialize(dxCommon, srvManager, width, height);
 
-	const Vector4 clearColor = { kClearColorValue, kClearColorValue, kClearColorValue, 1.0f };
+	// 透明背景のビューは、背景をアルファ 0 で塗る（あとで画面へ重ねる UI 用）
+	const Vector4 clearColor = transparentBackground_
+		? Vector4{ 0.0f, 0.0f, 0.0f, 0.0f }
+		: Vector4{ kClearColorValue, kClearColorValue, kClearColorValue, 1.0f };
 	sceneColor_ = std::make_unique<RenderTexture>();
 	sceneColor_->Initialize(dxCommon, srvManager, width, height, colorFormat, clearColor);
 

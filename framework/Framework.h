@@ -189,7 +189,7 @@ public: // メンバ関数
 	 * @details 作りたてのシーンカラーはレンダーターゲット状態なので、
 	 *          一度描かれるまではテクスチャとして読まないこと。
 	 */
-	RenderView* CreateSubView(const std::string& name, uint32_t width, uint32_t height) override;
+	RenderView* CreateSubView(const std::string& name, uint32_t width, uint32_t height, bool transparentBackground = false) override;
 
 	/**
 	 * @brief CreateSubView で作ったビューを登録解除して破棄する

@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -30,6 +31,7 @@ enum class RenderViewPass : uint32_t
 	Beams = 1u << 2,   //!< スポットライトのビーム
 	Text3D = 1u << 3,  //!< 3D 空間の文字
 	DebugLines = 1u << 4, //!< デバッグ用の線（グリッド・ライトの形など）
+	Skybox = 1u << 5,	  //!< スカイボックス
 };
 
 /**
@@ -66,6 +68,8 @@ public:
 	 * @param width 幅
 	 * @param height 高さ
 	 * @param colorFormat 出力するカラーのフォーマット
+	 * @param transparentBackground 真なら背景をアルファ 0 のままにする（何も描かれていない画素を塗らない）。
+	 *        UI のモデルだけを描いて、あとで画面に重ねる用
 	 */
 	void Initialize(
 		DirectXCommon* dxCommon,
@@ -73,7 +77,11 @@ public:
 		const std::string& name,
 		uint32_t width,
 		uint32_t height,
-		DXGI_FORMAT colorFormat = kSceneColorFormat);
+		DXGI_FORMAT colorFormat = kSceneColorFormat,
+		bool transparentBackground = false);
+
+	/** @brief 背景が透明のビューか。ライティングが背景を塗らなくなる */
+	bool IsTransparentBackground() const { return transparentBackground_; }
 
 	/**
 	 * @brief 解像度を変更する
@@ -201,6 +209,14 @@ public:
 	 */
 	void SetSprites2DEnabled(bool enabled) { sprites2DEnabled_ = enabled; }
 	bool IsSprites2DEnabled() const { return sprites2DEnabled_; }
+	/**
+	 * @brief このビューの 2D の描画を、決めた処理だけにする（UI エディタのプレビュー用）
+	 * @details 渡すと、Sprite2DPass は Level のスプライト・GameObject のスプライト・シーンの 2D を描かず、この処理だけを呼ぶ。
+	 *          2D 用の描画設定は済んだ状態で呼ばれる。空の関数を渡すと元に戻る
+	 */
+	void SetCustom2DDraw(std::function<void()> draw) { custom2DDraw_ = std::move(draw); }
+	bool HasCustom2DDraw() const { return static_cast<bool>(custom2DDraw_); }
+	void DrawCustom2D() const { if (custom2DDraw_) { custom2DDraw_(); } }
 
 	/**
 	 * @brief ポストエフェクトを通した絵の出力先を返す。無ければここで作る
@@ -250,10 +266,13 @@ private:
 	// パーティクルの Distortion 用にシーンカラーを撮るテクスチャ。最初に要求されたときに作る
 	std::unique_ptr<RenderTexture> sceneColorGrab_;
 	DXGI_FORMAT colorFormat_ = kSceneColorFormat;
+	std::function<void()> custom2DDraw_;
 	// ポストエフェクトを通した絵（8bit）。掛けるとき（EnsureDisplayOutput）に作る
 	std::unique_ptr<RenderTexture> displayColor_;
 	bool postProcessEnabled_ = false;
 	bool sprites2DEnabled_ = false;
+	// 背景を塗らないか（Initialize で決める。クリア色の作り直しは要らないよう、途中では変えない）
+	bool transparentBackground_ = false;
 
 	uint32_t width_ = 0;
 	uint32_t height_ = 0;

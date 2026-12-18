@@ -32,6 +32,7 @@
 #include "gameobject/component/collision/GameObjectCollisionManager.h"
 // editor
 #include "editor/EditorContext.h"
+#include "editor/Scene2DGizmo.h"
 #include "editor/SceneGizmo.h"
 #include "editor/SceneViewPicker.h"
 #include "manager/editor/SettingsStore.h"
@@ -95,6 +96,7 @@ void Framework::Initialize()
 	SettingsStore::GetInstance()->Initialize();
 	ConsoleLog::GetInstance()->Initialize();
 	SceneGizmo::GetInstance()->Initialize();
+	Scene2DGizmo::GetInstance()->Initialize();
 	// ギズモの掴み判定を見るので、ギズモのあとに登録する
 	SceneViewPicker::GetInstance()->Initialize();
 	// 静的ライブラリの中のコンポーネントを、登録が走るよう確実に取り込む
@@ -293,6 +295,8 @@ void Framework::Initialize()
 	// 固定するとその切り替えに追従できなくなる。
 	// カメラ未設定のビューは、描画時にアクティブカメラを使う。
 	mainView_->SetCamera(nullptr);
+	// UI キャンバス用の物は、UI 用のビューだけが描く
+	mainView_->SetLayerMask(kRenderLayerMainScene);
 
 	// 大気（フォグとビーム）。ビームは空気中の粒子が前提なので、両方そろえて入れる
 	fogRenderer_ = std::make_unique<FogRenderer>();
@@ -503,6 +507,7 @@ void Framework::Finalize()
 	// 持ち主が先に壊れる前に、保存項目の登録を外す
 	SettingsStore::GetInstance()->Finalize();
 	SceneViewPicker::GetInstance()->Finalize();
+	Scene2DGizmo::GetInstance()->Finalize();
 	SceneGizmo::GetInstance()->Finalize();
 	TimeManager::GetInstance().UnregisterDebugUI();
 	SceneViewContext::GetInstance()->Finalize();
@@ -734,10 +739,10 @@ void Framework::UnregisterSubView(RenderView* view)
 	subViews_.erase(std::remove(subViews_.begin(), subViews_.end(), view), subViews_.end());
 }
 
-RenderView* Framework::CreateSubView(const std::string& name, uint32_t width, uint32_t height)
+RenderView* Framework::CreateSubView(const std::string& name, uint32_t width, uint32_t height, bool transparentBackground)
 {
 	auto view = std::make_unique<RenderView>();
-	view->Initialize(dxCommon_.get(), srvManager_.get(), name, width, height);
+	view->Initialize(dxCommon_.get(), srvManager_.get(), name, width, height, kSceneColorFormat, transparentBackground);
 	RenderView* raw = view.get();
 	ownedSubViews_.push_back(std::move(view));
 	RegisterSubView(raw);
@@ -832,7 +837,7 @@ void Framework::RenderSubView(RenderView* view)
 	cameraManager_->ClearRenderCameraOverride();
 	if (GameObjectManager::HasInstance())
 	{
-		GameObjectManager::GetInstance()->SetRenderLayerMask(kRenderLayerAll);
+		GameObjectManager::GetInstance()->SetRenderLayerMask(mainView_->GetLayerMask());
 	}
 }
 

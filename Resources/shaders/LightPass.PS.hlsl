@@ -45,7 +45,7 @@ SamplerComparisonState gShadowSampler : register(s1);
 cbuffer CameraData : register(b0)
 {
     float3 cameraWorldPos;
-    float padding0;
+    float transparentBackground; // 1 なら、背景（何も描かれていない画素）を塗らない。C++ 側の CameraDataForGPU と一致させる
     row_major float4x4 viewMatrix;
     row_major float4x4 projMatrix;
     row_major float4x4 invViewMatrix;
@@ -352,6 +352,11 @@ float4 main(PixelShaderInput input) : SV_TARGET
     // 背景をスキップ（環境光の明るさに同期）
     if (depth >= 1.0f)
     {
+        // UI 用のビューは、背景を透明のまま残して、あとで画面へ重ねる
+        if (transparentBackground > 0.5f)
+        {
+            discard;
+        }
         return float4(float3(0.1f, 0.1f, 0.15f) * ambientColor.rgb, 1.0f);
     }
     

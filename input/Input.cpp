@@ -601,6 +601,17 @@ Vector2 Input::GetMousePosition() const
 	return Vector2{ GetMouseX(), GetMouseY() };
 }
 
+Vector2 Input::GetMousePositionInVirtualScreen(float virtualWidth, float virtualHeight) const
+{
+	const float clientWidth = static_cast<float>(winApp_->GetClientWidth());
+	const float clientHeight = static_cast<float>(winApp_->GetClientHeight());
+	if (clientWidth <= 0.0f || clientHeight <= 0.0f)
+	{
+		return GetMousePosition();
+	}
+	return Vector2{ GetMouseX() * virtualWidth / clientWidth, GetMouseY() * virtualHeight / clientHeight };
+}
+
 bool Input::IsUICapturingKeyboard() const
 {
 #ifdef USE_IMGUI

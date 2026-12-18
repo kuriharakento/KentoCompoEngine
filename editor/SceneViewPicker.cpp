@@ -1,4 +1,6 @@
 #include "editor/SceneViewPicker.h"
+#include "editor/Scene2DGizmo.h"
+#include "graphics/2d/Sprite.h"
 
 namespace KCE
 {
@@ -206,7 +208,9 @@ void SceneViewPicker::Update()
 	}
 
 	// ツールバーの上などは IsHovered が偽になっている
-	const bool hovered = view->IsHovered() && !ImGuizmo::IsOver() && !ImGuizmo::IsUsing();
+	// 2D のハンドルを掴んでいる間も、選択を替えない
+	const bool capturing2D = Scene2DGizmo::HasInstance() && Scene2DGizmo::GetInstance()->IsCapturingMouse();
+	const bool hovered = view->IsHovered() && !ImGuizmo::IsOver() && !ImGuizmo::IsUsing() && !capturing2D;
 	if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 	{
 		pressedOnScene_ = hovered && !ImGui::GetIO().KeyAlt;
@@ -232,6 +236,16 @@ void SceneViewPicker::Update()
 
 	const Camera* camera = view->GetCamera();
 	const Matrix4x4 viewProjection = camera->GetViewMatrix() * camera->GetProjectionMatrix();
+	// 2D（スプライト）は 3D より手前に描くので、先に調べる
+	if (Scene2DGizmo::HasInstance())
+	{
+		const float scaleX = rect.width / Sprite::kCoordinateWidth;
+		const float scaleY = rect.height / Sprite::kCoordinateHeight;
+		if (Scene2DGizmo::GetInstance()->TryPick({ (mouse.x - rect.x) / scaleX, (mouse.y - rect.y) / scaleY }))
+		{
+			return;
+		}
+	}
 	// 当たった物を選び、何にも当たらなければ選択を解除する
 	SelectionContext::GetInstance()->SelectGameObject(Pick(viewProjection, ndcX, ndcY));
 }
