@@ -164,6 +164,7 @@
     <ClCompile Include="graphics\text\Text3DRenderer.cpp" />
     <ClCompile Include="sequencer\track\Text3DTrack.cpp" />
     <ClCompile Include="sequencer\track\SpriteTrack.cpp" />
+    <ClCompile Include="sequencer\track\UITrack.cpp" />
     <ClCompile Include="graphics\2d\GlyphAtlas.cpp" />
     <ClCompile Include="graphics\2d\TextOverlay.cpp" />
     <ClCompile Include="graphics\2d\TextSprite.cpp" />
@@ -476,6 +477,7 @@
     <ClInclude Include="graphics\text\Text3DRenderer.h" />
     <ClInclude Include="sequencer\track\Text3DTrack.h" />
     <ClInclude Include="sequencer\track\SpriteTrack.h" />
+    <ClInclude Include="sequencer\track\UITrack.h" />
     <ClInclude Include="graphics\atmosphere\BeamRenderer.h" />
     <ClInclude Include="graphics\atmosphere\FogRenderer.h" />
     <ClInclude Include="graphics\npr\OutlineRenderer.h" />

@@ -144,8 +144,10 @@ constexpr ImU32 kTrackRowTintAlpha = 38;
 constexpr ImU32 kTrackBarAlpha = 110;
 constexpr float kTrackBarHalfHeight = 4.0f;
 constexpr float kTrackBarRounding = 3.0f;
-/** @brief キーを掴めるとみなす距離（ピクセル） */
-constexpr float kKeyGrabRadius = 7.0f;
+/** @brief キーを掴めるとみなす距離（ピクセル）。見えているマーカー（kKeyMarkerRadius）より広くして、縁を押しても外れないようにする */
+constexpr float kKeyGrabRadius = 14.0f;
+/** @brief 掴める範囲に入ったキーに出す輪の、マーカーからの広がり（ピクセル） */
+constexpr float kKeyHoverRingMargin = 3.0f;
 /** @brief 波形を描き始めるルーラー内のY位置 */
 constexpr float kWaveformTop = 28.0f;
 /** @brief タップをやり直したとみなす間隔（秒） */
@@ -177,6 +179,15 @@ const char* const kDiscardChangesPopupId = "保存していない変更###Discar
 constexpr float kTimeTickSteps[] = { 0.05f, 0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 5.0f, 10.0f, 30.0f, 60.0f };
 /** @brief 時間の目盛りどうしに最低限あける間隔（ピクセル） */
 constexpr float kTimeTickMinSpacing = 40.0f;
+/** @brief トラック名欄の幅が、ドープシート全体の幅に占める割合と、その下限・上限（ピクセル） */
+constexpr float kHeaderWidthRatio = 0.35f;
+constexpr float kHeaderWidthMin = 220.0f;
+constexpr float kHeaderWidthMax = 360.0f;
+/** @brief トラックが 0 本のときの案内の余白 */
+constexpr float kEmptyHintPadding = 12.0f;
+/** @brief ルーラーの目盛りの数字を、再生ヘッドの時刻札（約 70px）と重ねないための範囲 */
+constexpr float kPlayheadLabelLeftClear = 25.0f;
+constexpr float kPlayheadLabelRightClear = 74.0f;
 /** @brief カーブの縦軸（値）の目盛りの間隔の候補 */
 constexpr float kValueTickSteps[] = { 0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 5.0f, 10.0f, 25.0f, 50.0f, 100.0f, 250.0f, 500.0f, 1000.0f };
 /** @brief 値の目盛りどうしに最低限あける間隔（ピクセル） */
@@ -216,12 +227,6 @@ const char* const kCurveHint =
 	"ホイール: 縦の拡大 / Shift+ホイール: 横の拡大\n"
 	"中ボタンドラッグ: 表示を動かす / F: 選んだ線に合わせる\n"
 	"右クリック: メニュー";
-/** @brief 設定欄の列の数（シーケンス・プレビュー・スナップ） */
-constexpr int kSettingsColumnCount = 3;
-/** @brief 設定欄で、シーケンスの列を他の列の何倍の幅にするか。項目が多いため */
-constexpr float kSettingsSequenceColumnWeight = 2.0f;
-/** @brief 設定欄で、入力欄が列の幅に占める割合。残りは見出しの文字に使う */
-constexpr float kSettingsItemWidthRatio = 0.55f;
 /** @brief ドープシート欄とカーブ欄の最低の高さ（ピクセル） */
 constexpr float kPaneMinHeight = 80.0f;
 /** @brief ドープシートとカーブの境目の太さ（ピクセル） */
@@ -295,11 +300,26 @@ void AlignButtonsRight(std::initializer_list<const char*> labels)
 	{
 		width += ButtonWidth(label);
 	}
-	ImGui::SameLine();
+	// 右端に寄せる余地が無いときは、重ならないよう次の行に回す
 	const float x = ImGui::GetWindowContentRegionMax().x - width;
-	if (x > ImGui::GetCursorPosX())
+	const float usedX = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetStyle().ItemSpacing.x;
+	if (x > usedX)
 	{
+		ImGui::SameLine();
 		ImGui::SetCursorPosX(x);
+	}
+}
+
+/**
+ * @brief 次のボタンが同じ行に収まるなら横に並べ、収まらなければ次の行に回す
+ * @param label 次に出すボタンの文字
+ */
+void SameLineIfFits(const char* label)
+{
+	const float right = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + ButtonWidth(label);
+	if (right < ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x)
+	{
+		ImGui::SameLine();
 	}
 }
 
@@ -464,6 +484,28 @@ bool ExecuteTrackEdit(Sequence& sequence, size_t trackIndex, const char* name, E
 	return true;
 }
 
+/**
+ * @brief シーケンサの独立エディタの窓。タイムライン（中央）と、選んだトラック・キーの詳細（右）の 2 枚を持つ
+ * @details 選ぶ場所と見る場所を同じ窓に置くため、詳細は Inspector ではなくここに出す
+ */
+class SequencerWindow : public EditorWindow
+{
+public:
+	SequencerWindow(std::function<void()> drawToolbar, std::function<void()> drawTimeline, std::function<void()> drawDetails, std::function<bool()> save)
+		: EditorWindow("SequencerWindow", "シーケンサ"), toolbar_(std::move(drawToolbar)), save_(std::move(save))
+	{
+		AddPanel("タイムライン", PanelSlot::Center, std::move(drawTimeline));
+		AddPanel("詳細", PanelSlot::Right, std::move(drawDetails));
+	}
+
+private:
+	void DrawToolbar() override { if (toolbar_) { toolbar_(); } }
+	bool Save() override { return save_ ? save_() : true; }
+
+	std::function<void()> toolbar_;
+	std::function<bool()> save_;
+};
+
 /** @brief メタ情報の変更を履歴へ積む */
 void ExecuteMetaEdit(Sequence& sequence, const SequenceMeta& after, const char* name, uint32_t editId)
 {
@@ -514,7 +556,13 @@ void SequencerEditor::Initialize(CameraManager* cameraManager, LightManager* lig
 
 	DebugUIManager* debugUI = DebugUIManager::GetInstance();
 	// 独立エディタ。初めは閉じていて、「ウィンドウ」メニューから開く
-	window_ = std::make_unique<SinglePanelEditor>("SequencerWindow", "シーケンサ", "タイムライン",
+	window_ = std::make_unique<SequencerWindow>(
+		[this]()
+		{
+			// 窓の上の帯：ファイル操作と、再生・編集のボタン
+			DrawMenuBar();
+			DrawToolbar();
+		},
 		[this]()
 		{
 			DrawTimelineWindow();
@@ -522,10 +570,10 @@ void SequencerEditor::Initialize(CameraManager* cameraManager, LightManager* lig
 			if (CommandHistory::GetInstance()->IsDirty()) { window_->MarkDirty(); }
 			else { window_->ClearDirty(); }
 		},
+		[this]() { DrawInspectorWindow(); },
 		[this]() { return SaveSequenceFile(filePath_, true); });
 	debugUI->RegisterEditor(this, *window_);
-	debugUI->RegisterInspector(this, SelectionKind::SequenceTrack, [this](const SelectionItem&) { DrawInspectorWindow(); });
-	debugUI->RegisterInspector(this, SelectionKind::SequenceKey, [this](const SelectionItem&) { DrawInspectorWindow(); });
+	// トラックとキーの詳細は、シーケンサの窓の「詳細」パネルに出す（Inspector には出さない）
 	debugUI->RegisterInspector(this, SelectionKind::GameObject,
 		[this](const SelectionItem& item) { DrawGameObjectSequencerInspector(item); });
 	RegisterSequenceCameraGizmo();
@@ -1534,6 +1582,7 @@ void SequencerEditor::DrawAddTrackMenu()
 		{ "Text", "文字（画面）", "画面に文字を出します" },
 		{ "Text3D", "文字（3D 空間）", "3D 空間に文字を出します" },
 		{ "Sprite", "スプライト（2D）", "Level に置いた 2D スプライトの位置・大きさ・色を動かします" },
+		{ "UI", "UI 部品", "UI エディターで作った部品の位置・拡大・回転・色を動かします" },
 		{ "Event", "イベント", "指定の時刻にゲーム側へ合図を送ります" },
 	};
 	for (const EffectItem& item : kEffectItems)
@@ -1543,7 +1592,7 @@ void SequencerEditor::DrawAddTrackMenu()
 	}
 
 	// 上に無い種別（あとから足したもの）は、名前のまま出しておく
-	static const char* const kListedTypes[] = { "Camera", "Transform", "Component", "Screen", "Light", "PostProcess", "Particle", "Text", "Text3D", "Sprite", "Event" };
+	static const char* const kListedTypes[] = { "Camera", "Transform", "Component", "Screen", "Light", "PostProcess", "Particle", "Text", "Text3D", "Sprite", "UI", "Event" };
 	size_t typeCount = 0;
 	const char* const* typeNames = TrackFactory::GetCreatableTypeNames(typeCount);
 	for (size_t index = 0; index < typeCount; ++index)
@@ -1686,13 +1735,13 @@ void SequencerEditor::DrawToolbar()
 		if (isPlaying) { player_.Pause(); }
 		else { player_.Resume(); }
 	}
-	ImGui::SameLine();
+	SameLineIfFits(ICON_FA_STOP " 停止");
 
 	if (ImGui::Button(ICON_FA_STOP " 停止"))
 	{
 		player_.Stop();
 	}
-	ImGui::SameLine();
+	SameLineIfFits(ICON_FA_FORWARD_STEP);
 
 	if (ImGui::Button(ICON_FA_FORWARD_STEP))
 	{
@@ -1704,7 +1753,7 @@ void SequencerEditor::DrawToolbar()
 		ImGui::SetTooltip("末尾へ飛ばします（カットシーンのスキップ相当）");
 	}
 
-	ImGui::SameLine();
+	SameLineIfFits("ループ    ");
 	bool loop = player_.IsLoop();
 	if (ImGui::Checkbox("ループ", &loop))
 	{
@@ -1712,7 +1761,7 @@ void SequencerEditor::DrawToolbar()
 	}
 
 	// --- 時刻表示 --- 数字の幅で右がずれないよう、いちばん広い表示の分を取っておく
-	ImGui::SameLine();
+	SameLineIfFits("00:00.000 / 00:00.000");
 	char currentBuffer[32];
 	char durationBuffer[32];
 	FormatTime(currentBuffer, sizeof(currentBuffer), player_.GetTime());
@@ -1778,12 +1827,12 @@ void SequencerEditor::DrawToolbar()
 		DrawAddTrackMenu();
 		ImGui::EndPopup();
 	}
-	ImGui::SameLine();
+	SameLineIfFits("キーを追加 (K)");
 	if (ImGui::Button("キーを追加 (K)"))
 	{
 		AddKeyAtCurrentTime();
 	}
-	ImGui::SameLine();
+	SameLineIfFits("開始にキー");
 	if (ImGui::Button("開始にキー"))
 	{
 		// 再生ヘッドを先頭へ戻して、そこにキーを打つ
@@ -1791,12 +1840,12 @@ void SequencerEditor::DrawToolbar()
 		AddKeyAtCurrentTime();
 	}
 	if (ImGui::IsItemHovered()) { ImGui::SetTooltip("0秒にキーを打ちます（選択中のトラック）"); }
-	ImGui::SameLine();
+	SameLineIfFits("キーを削除 (Del)");
 	if (ImGui::Button("キーを削除 (Del)"))
 	{
 		DeleteSelectedKey();
 	}
-	ImGui::SameLine();
+	SameLineIfFits("カメラをキーに");
 	if (ImGui::Button("カメラをキーに"))
 	{
 		RecordCameraKey();
@@ -1805,7 +1854,7 @@ void SequencerEditor::DrawToolbar()
 	{
 		ImGui::SetTooltip("シーケンスカメラの今の位置・向きをキーにします。\n外から眺める状態でギズモでカメラを動かし、これで確定します");
 	}
-	ImGui::SameLine();
+	SameLineIfFits("自動キー");
 	// 入っている間は赤くして、勝手にキーが増える状態だと分かるようにする
 	const bool autoKey = autoKey_;
 	if (autoKey) { ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.2f, 0.2f, 1.0f)); }
@@ -1957,6 +2006,13 @@ void SequencerEditor::DrawRuler(const ImVec2& canvasMin, float canvasWidth)
 		}
 
 		drawList->AddLine(ImVec2(x, canvasMin.y + view_.rulerHeight * 0.4f), ImVec2(x, rulerBottom), IM_COL32(120, 120, 130, 255));
+
+		// 再生ヘッドの時刻札と重なる数字は出さない
+		const float playheadX = TimeToPixel(player_.GetTime(), left);
+		if (x > playheadX - kPlayheadLabelLeftClear && x < playheadX + kPlayheadLabelRightClear)
+		{
+			continue;
+		}
 
 		char label[32];
 		std::snprintf(label, sizeof(label), "%.2f", t);
@@ -2145,6 +2201,7 @@ void SequencerEditor::DrawTracks(const ImVec2& canvasMin, const ImVec2& canvasSi
 			case TrackType::Component: return IM_COL32(200, 125, 70, 255);
 			case TrackType::Particle: return IM_COL32(230, 150, 190, 255);
 			case TrackType::Sprite: return IM_COL32(120, 190, 120, 255);
+			case TrackType::UI: return IM_COL32(110, 170, 215, 255);
 			default: return IM_COL32(110, 110, 120, 255);
 			}
 		}();
@@ -2326,6 +2383,8 @@ void SequencerEditor::DrawTracks(const ImVec2& canvasMin, const ImVec2& canvasSi
 				}
 				if (std::abs(ImGui::GetIO().MousePos.x - x) <= kKeyGrabRadius && std::abs(ImGui::GetIO().MousePos.y - rowCenter) <= kKeyGrabRadius)
 				{
+					// 掴めることが見えるように輪を出す
+					drawList->AddCircle(ImVec2(x, rowCenter), kKeyMarkerRadius + kKeyHoverRingMargin, IM_COL32(255, 255, 255, 200), 0, 1.5f);
 					ImGui::BeginTooltip();
 					ImGui::Text("時刻: %.3f s", channel->GetKeyTime(keyIndex));
 					const nlohmann::json value = channel->CopyKey(keyIndex);
@@ -3145,41 +3204,10 @@ void SequencerEditor::DrawCurveEditor()
 
 void SequencerEditor::DrawTimelineWindow()
 {
-	// メニューバーは子窓に付ける。窓そのものは DebugUIManager が開くのでフラグを渡せない
-	if (!ImGui::BeginChild("SequencerRoot", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_MenuBar))
-	{
-		ImGui::EndChild();
-		return;
-	}
-	DrawMenuBar();
-	DrawToolbar();
-	ImGui::Separator();
+	// ファイル・再生の操作は窓の上の帯（SequencerWindow::DrawToolbar）、設定は右の「詳細」に出す。
+	// ここは編集欄だけにして、横幅と高さを全部使わせる
 
-	// ファイルと再生のすぐ下に設定を横に並べる。編集欄に横幅を全部使わせるため
-	// 畳んでいる間も、名前・BPM・長さは見出しに出しておく
-	if (showSettingsPane_)
-	{
-		const SequenceMeta& summaryMeta = sequence_.GetMeta();
-		char settingsLabel[192];
-		std::snprintf(settingsLabel, sizeof(settingsLabel), "設定   %s   BPM %.1f   長さ %.2f s",
-			summaryMeta.name.c_str(), summaryMeta.bpm, sequence_.GetDuration());
-		if (ImGui::Button(settingsOpen_ ? "設定を閉じる###SettingsToggle" : "設定を開く###SettingsToggle"))
-		{
-			settingsOpen_ = !settingsOpen_;
-		}
-		ImGui::SameLine();
-		ImGui::TextUnformatted(settingsLabel);
-		if (settingsOpen_)
-		{
-			// 高さは決めておき、中身が多いときは設定欄の中でスクロールする（編集欄を押し出さない）
-			const float settingsHeight = (std::min)(ImGui::GetContentRegionAvail().y * 0.4f, 300.0f);
-			ImGui::BeginChild("SequencerSettings", ImVec2(0.0f, settingsHeight), ImGuiChildFlags_Borders);
-			DrawSettingsPane();
-			ImGui::EndChild();
-		}
-	}
-
-	// 下: ドープシートとカーブを縦に並べる。片方だけを全面に出すこともできる。
+	// ドープシートとカーブ: ドープシートとカーブを縦に並べる。片方だけを全面に出すこともできる。
 	// 窓が低くて最低の高さに足りないときは、潰さずに窓全体のスクロールで見せる
 	ImGui::BeginChild("SequencerEditArea", ImVec2(0.0f, (std::max)(ImGui::GetContentRegionAvail().y, kEditAreaMinHeight)));
 	editAreaHovered_ = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
@@ -3229,35 +3257,25 @@ void SequencerEditor::DrawTimelineWindow()
 		ImGui::EndChild();
 	}
 	ImGui::EndChild();
-	ImGui::EndChild();
 }
 
 void SequencerEditor::DrawSettingsPane()
 {
-	// シーケンス・プレビュー・スナップを横に3列で並べる。シーケンスは項目が多いので広めに取る
-	if (!ImGui::BeginTable("SequencerSettingsColumns", kSettingsColumnCount, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp))
-	{
-		return;
-	}
-	ImGui::TableSetupColumn("シーケンス", ImGuiTableColumnFlags_WidthStretch, kSettingsSequenceColumnWeight);
-	ImGui::TableSetupColumn("プレビュー", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-	ImGui::TableSetupColumn("スナップ", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-
-	ImGui::TableNextColumn();
-	ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * kSettingsItemWidthRatio);
-	ImGui::SeparatorText("シーケンス");
+	// 右の「詳細」パネルに、シーケンス・プレビュー・スナップを区画で縦に並べる
+	namespace Widgets = KCE::EditorWidgets;
+	if (Widgets::BeginSection("シーケンス"))
 	{
 		SequenceMeta& meta = sequence_.GetMeta();
 
 		char nameBuffer[128];
 		std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", meta.name.c_str());
-		if (ImGui::InputText("名前", nameBuffer, sizeof(nameBuffer)))
+		if (ImGui::InputText(KCE::EditorWidgets::Property("名前"), nameBuffer, sizeof(nameBuffer)))
 		{
 			meta.name = nameBuffer;
 		}
 
 		const char* audioPreview = meta.audioClip.empty() ? "(なし)" : meta.audioClip.c_str();
-		if (ImGui::BeginCombo("オーディオクリップ", audioPreview))
+		if (ImGui::BeginCombo(KCE::EditorWidgets::Property("オーディオ"), audioPreview))
 		{
 			if (ImGui::Selectable("(なし)", meta.audioClip.empty()))
 			{
@@ -3284,7 +3302,7 @@ void SequencerEditor::DrawSettingsPane()
 		}
 
 		float bpm = meta.bpm;
-		const bool bpmChanged = ImGui::DragFloat("BPM", &bpm, 0.1f, 0.0f, 400.0f, "%.2f");
+		const bool bpmChanged = ImGui::DragFloat(KCE::EditorWidgets::Property("BPM"), &bpm, 0.1f, 0.0f, 400.0f, "%.2f");
 		// つかんだフレームで必ず番号を進める。値が変わるのが次のフレームでも、前の操作とまとめないため
 		if (ImGui::IsItemActivated()) { ++metaEditId_; }
 		if (bpmChanged)
@@ -3293,7 +3311,6 @@ void SequencerEditor::DrawSettingsPane()
 			after.bpm = bpm;
 			ExecuteMetaEdit(sequence_, after, "Change BPM", metaEditId_);
 		}
-		ImGui::SameLine();
 		if (ImGui::Button("テンポをタップ"))
 		{
 			++metaEditId_;
@@ -3318,7 +3335,7 @@ void SequencerEditor::DrawSettingsPane()
 		}
 
 		float offset = meta.offset;
-		const bool offsetChanged = ImGui::DragFloat("オフセット", &offset, 0.001f, -10.0f, 10.0f, "%.3f s");
+		const bool offsetChanged = ImGui::DragFloat(KCE::EditorWidgets::Property("オフセット"), &offset, 0.001f, -10.0f, 10.0f, "%.3f s");
 		if (ImGui::IsItemActivated()) { ++metaEditId_; }
 		if (offsetChanged)
 		{
@@ -3326,7 +3343,6 @@ void SequencerEditor::DrawSettingsPane()
 			after.offset = offset;
 			ExecuteMetaEdit(sequence_, after, "Change Offset", metaEditId_);
 		}
-		ImGui::SameLine();
 		if (ImGui::Button("再生ヘッドに合わせる"))
 		{
 			++metaEditId_;
@@ -3334,18 +3350,16 @@ void SequencerEditor::DrawSettingsPane()
 			after.offset = player_.GetTime();
 			ExecuteMetaEdit(sequence_, after, "Set Offset to Playhead", metaEditId_);
 		}
-		ImGui::DragFloat("長さ", &meta.duration, 0.1f, 0.0f, 3600.0f, "%.2f s");
+		ImGui::DragFloat(KCE::EditorWidgets::Property("長さ"), &meta.duration, 0.1f, 0.0f, 3600.0f, "%.2f s");
 		if (ImGui::IsItemHovered())
 		{
 			ImGui::SetTooltip("0 にするとトラックの最終キーから自動で決まります");
 		}
+		Widgets::EndSection();
 	}
 
-	ImGui::PopItemWidth();
-
-	ImGui::TableNextColumn();
-	ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * kSettingsItemWidthRatio);
-	ImGui::SeparatorText("プレビュー");
+	if (Widgets::BeginSection("プレビュー"))
+	{
 	if (ImGui::Checkbox("シーケンスカメラで見る", &previewThroughSequenceCamera_))
 	{
 		ApplyActiveCamera();
@@ -3390,23 +3404,22 @@ void SequencerEditor::DrawSettingsPane()
 		}
 	}
 
-	ImGui::PopItemWidth();
+	Widgets::EndSection();
+	}
 
-	ImGui::TableNextColumn();
-	ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * kSettingsItemWidthRatio);
-	ImGui::SeparatorText("スナップ");
+	if (Widgets::BeginSection("スナップ"))
+	{
 	ImGui::Checkbox("スナップする", &snapEnabled_);
-	ImGui::DragFloat("間隔", &snapInterval_, 0.01f, 0.01f, 5.0f, "%.2f s");
+	ImGui::DragFloat(Widgets::Property("間隔"), &snapInterval_, 0.01f, 0.01f, 5.0f, "%.2f s");
 	if (ImGui::IsItemHovered())
 	{
 		ImGui::SetTooltip("BPM を入れているときは拍に吸い付きます");
 	}
-
-	ImGui::PopItemWidth();
-	ImGui::EndTable();
+	Widgets::EndSection();
+	}
 
 	// 割り当て結果：役ごとに、手動・自動・未割り当てのどれかを出す
-	if (ImGui::TreeNode("割り当て結果"))
+	if (Widgets::BeginSection("割り当て結果", false))
 	{
 		const BindingContext& ctx = player_.GetBindingContext();
 		std::unordered_set<std::string> shown;
@@ -3442,7 +3455,7 @@ void SequencerEditor::DrawSettingsPane()
 		{
 			ImGui::TextDisabled("オブジェクトの役はありません");
 		}
-		ImGui::TreePop();
+		Widgets::EndSection();
 	}
 }
 
@@ -3459,14 +3472,18 @@ void SequencerEditor::DrawDopeSheet()
 		return;
 	}
 
+	// 窓が狭いときにトラック名欄が時間の欄を食わないよう、欄の幅に応じて名前欄の幅を決める
+	view_.headerWidth = std::clamp(canvasSize.x * kHeaderWidthRatio, kHeaderWidthMin, kHeaderWidthMax);
+
 	ImDrawList* drawList = ImGui::GetWindowDrawList();
 	drawList->AddRectFilled(canvasMin, ImVec2(canvasMin.x + canvasSize.x, canvasMin.y + canvasSize.y), IM_COL32(26, 26, 30, 255));
 	if (sequence_.GetTrackCount() == 0)
 	{
+		// 名前欄の中に収まるよう、手順を行ごとに分けて出す
 		drawList->AddText(
-			ImVec2(canvasMin.x + view_.headerWidth + 24.0f, canvasMin.y + view_.rulerHeight + 24.0f),
+			ImVec2(canvasMin.x + kEmptyHintPadding, canvasMin.y + view_.rulerHeight + kEmptyHintPadding),
 			IM_COL32(190, 190, 200, 255),
-			"トラックを追加 → 対象を割り当て → 行をダブルクリックでキー");
+			"1. 「+ トラック」で追加\n2. 対象を割り当てる\n3. 行をダブルクリックでキー");
 	}
 
 	// トラック名欄との境界
@@ -3990,6 +4007,7 @@ void SequencerEditor::DrawInspectorWindow()
 	if (trackIndex < 0)
 	{
 		ImGui::TextDisabled("タイムラインでトラックまたはキーを選択してください");
+		DrawSettingsPane();
 		return;
 	}
 
@@ -4030,6 +4048,7 @@ void SequencerEditor::DrawInspectorWindow()
 	}
 
 	DrawTrackInspector(static_cast<size_t>(trackIndex));
+	DrawSettingsPane();
 }
 
 ///=============================================================================
@@ -4169,9 +4188,10 @@ void SequencerEditor::AddRequiredBindings()
 
 void SequencerEditor::DrawMenuBar()
 {
-	if (ImGui::BeginMenuBar())
+	// 窓の上の帯にボタンで並べる（パーティクルエディターと同じ見せ方）
 	{
-		if (ImGui::BeginMenu("ファイル"))
+		if (ImGui::Button("ファイル")) { ImGui::OpenPopup("SequencerFileMenu"); }
+		if (ImGui::BeginPopup("SequencerFileMenu"))
 		{
 			if (ImGui::MenuItem("新規作成..."))
 			{
@@ -4208,12 +4228,12 @@ void SequencerEditor::DrawMenuBar()
 				std::snprintf(fileNameInput_.data(), fileNameInput_.size(), "%s", filePath_.c_str());
 				saveAsPopupRequested_ = true;
 			}
-			ImGui::EndMenu();
+			ImGui::EndPopup();
 		}
-		if (ImGui::BeginMenu("表示"))
+		ImGui::SameLine();
+		if (ImGui::Button("表示")) { ImGui::OpenPopup("SequencerViewMenu"); }
+		if (ImGui::BeginPopup("SequencerViewMenu"))
 		{
-			ImGui::MenuItem("設定欄", nullptr, &showSettingsPane_);
-			ImGui::Separator();
 			if (ImGui::MenuItem("ドープシート", "Tab", editAreaView_ == EditAreaView::DopeSheet)) { editAreaView_ = EditAreaView::DopeSheet; }
 			if (ImGui::MenuItem("カーブ", "Tab", editAreaView_ == EditAreaView::Curve)) { editAreaView_ = EditAreaView::Curve; }
 			if (ImGui::MenuItem("両方", "Tab", editAreaView_ == EditAreaView::Both)) { editAreaView_ = EditAreaView::Both; }
@@ -4222,19 +4242,12 @@ void SequencerEditor::DrawMenuBar()
 			{
 				FrameAllKeys();
 			}
-			ImGui::EndMenu();
+			ImGui::EndPopup();
 		}
 
-		// 今どのファイルを触っているかを右端に出す。* は保存していない変更あり
-		char fileLabel[160];
-		std::snprintf(fileLabel, sizeof(fileLabel), "%s%s", filePath_.c_str(), CommandHistory::GetInstance()->IsDirty() ? " *" : "");
-		const float labelX = ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize(fileLabel).x;
-		if (labelX > ImGui::GetCursorPosX())
-		{
-			ImGui::SetCursorPosX(labelX);
-		}
-		ImGui::TextUnformatted(fileLabel);
-		ImGui::EndMenuBar();
+		// 今どのファイルを触っているかを横に出す。* は保存していない変更あり
+		ImGui::SameLine();
+		ImGui::TextDisabled("%s%s", filePath_.c_str(), CommandHistory::GetInstance()->IsDirty() ? " *" : "");
 	}
 
 	// 小窓はメニューの外で開く。メニューの中で開くと ID がずれて開かない

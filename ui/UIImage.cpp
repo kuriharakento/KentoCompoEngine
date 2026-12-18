@@ -19,10 +19,7 @@ bool UIImage::Initialize(const UIResources& resources, const std::string& textur
 
 void UIImage::SetColor(const Vector4& color)
 {
-	if (sprite_)
-	{
-		sprite_->SetColor(color);
-	}
+	baseColor_ = color;
 }
 
 void UIImage::SetBorder(const SpriteBorder& border)
@@ -46,6 +43,7 @@ void UIImage::OnLayout()
 	if (sprite_)
 	{
 		ApplyUIRectToSprite(GetArea(), *sprite_);
+		sprite_->SetRotation(GetAnimation().rotation);
 	}
 }
 
@@ -53,6 +51,7 @@ void UIImage::OnDraw()
 {
 	if (sprite_)
 	{
+		sprite_->SetColor(MultiplyColor(baseColor_, GetEffectiveTint()));
 		sprite_->Update();
 		sprite_->Draw();
 	}

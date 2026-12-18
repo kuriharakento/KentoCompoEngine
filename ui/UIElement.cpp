@@ -12,13 +12,15 @@ void UIElement::AttachChild(std::unique_ptr<UIElement> child)
 	children_.push_back(std::move(child));
 }
 
-void UIElement::Layout(const UIRectArea& parentArea)
+void UIElement::Layout(const UIRectArea& parentArea, const Vector4& parentTint)
 {
-	area_ = ResolveUIRect(rect_, parentArea);
+	// レイアウトで決めた長方形に、動きを重ねる。子はこの動き後の長方形を親にする
+	area_ = ApplyUIAnimationToArea(ResolveUIRect(rect_, parentArea), animation_);
+	effectiveTint_ = MultiplyColor(parentTint, animation_.tint);
 	OnLayout();
 	for (const auto& child : children_)
 	{
-		child->Layout(area_);
+		child->Layout(area_, effectiveTint_);
 	}
 }
 

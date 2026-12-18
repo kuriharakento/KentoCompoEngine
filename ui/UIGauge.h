@@ -43,6 +43,9 @@ protected:
 private:
 	std::unique_ptr<Sprite> back_;
 	std::unique_ptr<Sprite> fill_;
+	// 動きの色（tint）を掛ける前の色。描くときに掛ける
+	Vector4 backColor_{ 1.0f, 1.0f, 1.0f, 1.0f };
+	Vector4 fillColor_{ 1.0f, 1.0f, 1.0f, 1.0f };
 	float ratio_ = 1.0f;
 	float padding_ = 0.0f;
 	// 中身の長方形。OnLayout で決める

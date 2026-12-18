@@ -49,6 +49,7 @@ void UILabel::OnLayout()
 
 void UILabel::OnDraw()
 {
+	text_.SetColor(MultiplyColor(baseColor_, GetEffectiveTint()));
 	text_.Draw();
 	// 文字用の設定になっているので、スプライトを描く部品のために戻す
 	if (spriteCommon_)

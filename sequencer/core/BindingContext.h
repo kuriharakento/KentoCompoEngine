@@ -17,6 +17,7 @@ class PostProcessManager;
 class TextOverlay;
 class Text3DRenderer;
 class SpriteLayer;
+class UIElement;
 class DepthOfFieldRenderer;
 
 /**
@@ -143,6 +144,10 @@ public:
 	void SetSpriteLayer(SpriteLayer* spriteLayer) { spriteLayer_ = spriteLayer; }
 	SpriteLayer* GetSpriteLayer() const { return spriteLayer_; }
 
+	// UI 部品の木の根。UI トラックはここから名前で探す。所有しない（持ち主が先に消えるときは nullptr に戻すこと）
+	void SetUIRoot(UIElement* uiRoot) { uiRoot_ = uiRoot; }
+	UIElement* GetUIRoot() const { return uiRoot_; }
+
 	// 被写界深度。カメラトラックがピントを注目点に合わせるときに使う。画面に1つ
 	void SetDepthOfFieldRenderer(DepthOfFieldRenderer* depthOfFieldRenderer) { depthOfFieldRenderer_ = depthOfFieldRenderer; }
 	DepthOfFieldRenderer* GetDepthOfFieldRenderer() const { return depthOfFieldRenderer_; }
@@ -206,6 +211,7 @@ private:
 	TextOverlay* textOverlay_ = nullptr;
 	Text3DRenderer* text3DRenderer_ = nullptr;
 	SpriteLayer* spriteLayer_ = nullptr;
+	UIElement* uiRoot_ = nullptr;
 	DepthOfFieldRenderer* depthOfFieldRenderer_ = nullptr;
 	SequenceOrigin origin_;
 	// 拍の刻み。SequencePlayer が評価の直前に入れる

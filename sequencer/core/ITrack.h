@@ -26,6 +26,7 @@ enum class TrackType
 	Component,	 //!< GameObject コンポーネントの項目
 	Particle,	 //!< パーティクルのエフェクトを出す
 	Sprite,		 //!< 2D スプライト
+	UI,			 //!< UI 部品（UIElement）の動き
 	Unknown,	 //!< 未知（前方互換のためのプレースホルダ）
 };
 

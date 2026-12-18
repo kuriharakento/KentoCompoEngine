@@ -819,6 +819,9 @@
     <ClCompile Include="sequencer\track\SpriteTrack.cpp">
       <Filter>sequencer\track</Filter>
     </ClCompile>
+    <ClCompile Include="sequencer\track\UITrack.cpp">
+      <Filter>sequencer\track</Filter>
+    </ClCompile>
     <ClCompile Include="sequencer\track\TextTrack.cpp">
       <Filter>sequencer\track</Filter>
     </ClCompile>
@@ -1719,6 +1722,9 @@
       <Filter>sequencer\track</Filter>
     </ClInclude>
     <ClInclude Include="sequencer\track\SpriteTrack.h">
+      <Filter>sequencer\track</Filter>
+    </ClInclude>
+    <ClInclude Include="sequencer\track\UITrack.h">
       <Filter>sequencer\track</Filter>
     </ClInclude>
     <ClInclude Include="sequencer\track\TextTrack.h">

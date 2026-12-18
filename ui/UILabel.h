@@ -28,7 +28,7 @@ public:
 	void SetText(const std::string& utf8Text) { text_.SetText(utf8Text); }
 	/** @brief 文字の大きさ（ピクセル） */
 	void SetFontSize(float pixelSize);
-	void SetColor(const Vector4& color) { text_.SetColor(color); }
+	void SetColor(const Vector4& color) { baseColor_ = color; }
 	void SetAlign(TextAlign align) { align_ = align; }
 	/** @brief 縦を長方形の真ん中に置くか。偽なら上揃え */
 	void SetVerticalCenter(bool center) { verticalCenter_ = center; }
@@ -46,5 +46,7 @@ private:
 	TextAlign align_ = TextAlign::Left;
 	bool verticalCenter_ = true;
 	float fontSize_ = 48.0f;
+	// 動きの色（tint）を掛ける前の色。描くときに掛ける
+	Vector4 baseColor_{ 1.0f, 1.0f, 1.0f, 1.0f };
 };
 } // namespace KCE

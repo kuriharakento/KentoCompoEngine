@@ -146,6 +146,11 @@ void CutsceneManager::SetSpriteLayer(SpriteLayer* spriteLayer)
 	player_.GetBindingContext().SetSpriteLayer(spriteLayer);
 }
 
+void CutsceneManager::SetUIRoot(UIElement* uiRoot)
+{
+	player_.GetBindingContext().SetUIRoot(uiRoot);
+}
+
 void CutsceneManager::SetText3DRenderer(Text3DRenderer* text3DRenderer)
 {
 	player_.GetBindingContext().SetText3DRenderer(text3DRenderer);

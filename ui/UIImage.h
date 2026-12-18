@@ -41,5 +41,7 @@ protected:
 
 private:
 	std::unique_ptr<Sprite> sprite_;
+	// 動きの色（tint）を掛ける前の色。描くときに掛けて Sprite へ渡す
+	Vector4 baseColor_{ 1.0f, 1.0f, 1.0f, 1.0f };
 };
 } // namespace KCE

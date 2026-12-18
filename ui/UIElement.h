@@ -4,10 +4,49 @@
 #include <utility>
 #include <vector>
 
+#include "math/Vector4.h"
 #include "ui/UIRect.h"
 
 namespace KCE
 {
+/**
+ * @brief 部品の見た目に上乗せする動き（シーケンサなどが毎フレーム書く）
+ *
+ * - レイアウト（アンカーとオフセット）は書き換えず、その上に重ねる。画面や親が変わっても動きが崩れない
+ * - offset は位置のずれ（ピクセル）、scale は中心を基準にした拡大率、tint は色の乗算
+ * - offset / scale / tint は子にも効く（親が動けば子も動く、親が透明なら子も透明）。rotation は自分の画像だけ回る
+ */
+struct UIAnimation
+{
+	Vector2 offset{ 0.0f, 0.0f };
+	Vector2 scale{ 1.0f, 1.0f };
+	// ラジアン。画像（UIImage）だけに効く
+	float rotation = 0.0f;
+	Vector4 tint{ 1.0f, 1.0f, 1.0f, 1.0f };
+};
+
+/**
+ * @brief 長方形に、中心を基準にした拡大とずれを掛ける
+ * @param area レイアウトで決まった長方形
+ * @param animation 上乗せする動き
+ * @return 動きを掛けた長方形。拡大率が負でも幅・高さは 0 以上にする
+ */
+inline UIRectArea ApplyUIAnimationToArea(const UIRectArea& area, const UIAnimation& animation)
+{
+	constexpr float kHalf = 0.5f;
+	const float width = (std::max)(0.0f, area.width * animation.scale.x);
+	const float height = (std::max)(0.0f, area.height * animation.scale.y);
+	const float centerX = area.x + area.width * kHalf + animation.offset.x;
+	const float centerY = area.y + area.height * kHalf + animation.offset.y;
+	return { centerX - width * kHalf, centerY - height * kHalf, width, height };
+}
+
+/** @brief 色を成分ごとに掛ける */
+inline Vector4 MultiplyColor(const Vector4& a, const Vector4& b)
+{
+	return Vector4{ a.x * b.x, a.y * b.y, a.z * b.z, a.w * b.w };
+}
+
 /**
  * @brief UI 部品の基底。長方形（UIRect）と、子の部品を持つ
  *
@@ -32,8 +71,16 @@ public:
 	void SetRect(const UIRect& rect) { rect_ = rect; }
 	const UIRect& GetRect() const { return rect_; }
 
-	/** @brief 直近の Layout で決まった、画面の上での長方形 */
+	/** @brief 直近の Layout で決まった、画面の上での長方形（動きを掛けた後） */
 	const UIRectArea& GetArea() const { return area_; }
+
+	/** @brief 見た目に上乗せする動き。次の Layout から効く */
+	void SetAnimation(const UIAnimation& animation) { animation_ = animation; }
+	const UIAnimation& GetAnimation() const { return animation_; }
+	/** @brief 動きを無しに戻す */
+	void ResetAnimation() { animation_ = UIAnimation{}; }
+	/** @brief 親の色の乗算も含めた、描くときの色の乗算。直近の Layout で決まる */
+	const Vector4& GetEffectiveTint() const { return effectiveTint_; }
 
 	void SetVisible(bool visible) { visible_ = visible; }
 	bool IsVisible() const { return visible_; }
@@ -60,8 +107,9 @@ public:
 	/**
 	 * @brief 親の長方形から、自分と子の長方形を決め直す
 	 * @param parentArea 親の長方形（根なら画面）
+	 * @param parentTint 親の色の乗算（根なら無し）
 	 */
-	void Layout(const UIRectArea& parentArea);
+	void Layout(const UIRectArea& parentArea, const Vector4& parentTint = Vector4{ 1.0f, 1.0f, 1.0f, 1.0f });
 	/** @brief 自分と子を更新する。非表示なら子も含めて何もしない */
 	void UpdateTree(float deltaTime);
 	/** @brief 自分と子を描く（親が先、子があと）。非表示なら子も含めて何もしない */
@@ -91,6 +139,8 @@ private:
 	std::string name_;
 	UIRect rect_ = UIRect::Stretch(0.0f, 0.0f, 0.0f, 0.0f);
 	UIRectArea area_;
+	UIAnimation animation_;
+	Vector4 effectiveTint_{ 1.0f, 1.0f, 1.0f, 1.0f };
 	bool visible_ = true;
 	bool enabled_ = true;
 	bool focused_ = false;

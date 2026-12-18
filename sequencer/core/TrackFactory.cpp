@@ -11,6 +11,7 @@
 #include "sequencer/track/Text3DTrack.h"
 #include "sequencer/track/TextTrack.h"
 #include "sequencer/track/TransformTrack.h"
+#include "sequencer/track/UITrack.h"
 
 namespace KCE
 {
@@ -29,6 +30,7 @@ const char* const kCreatableTypeNames[] = {
 	"Component",
 	"Particle",
 	"Sprite",
+	"UI",
 };
 } // namespace
 
@@ -45,6 +47,7 @@ TrackPtr TrackFactory::Create(const std::string& typeName)
 	if (typeName == "Component") { return std::make_unique<ComponentTrack>(); }
 	if (typeName == "Particle") { return std::make_unique<ParticleTrack>(); }
 	if (typeName == "Sprite") { return std::make_unique<SpriteTrack>(); }
+	if (typeName == "UI") { return std::make_unique<UITrack>(); }
 
 	// 未知の種別。新しいバージョンで保存されたデータを開いた場合に起きる。
 	// 落とさずに nullptr を返し、呼び出し側で読み飛ばす。
@@ -66,6 +69,7 @@ TrackPtr TrackFactory::Create(TrackType type)
 	case TrackType::Component:   return std::make_unique<ComponentTrack>();
 	case TrackType::Particle:    return std::make_unique<ParticleTrack>();
 	case TrackType::Sprite:      return std::make_unique<SpriteTrack>();
+	case TrackType::UI:          return std::make_unique<UITrack>();
 	default:                     return nullptr;
 	}
 }

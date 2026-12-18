@@ -18,6 +18,7 @@ class FogRenderer;
 class TextOverlay;
 class Text3DRenderer;
 class SpriteLayer;
+class UIElement;
 class LightManager;
 class PostProcessManager;
 
@@ -131,6 +132,9 @@ public:
 
 	/** @brief Sprite トラックの探し先を渡す（Framework 所有） */
 	void SetSpriteLayer(SpriteLayer* spriteLayer);
+
+	/** @brief UI トラックの探し先（UI 部品の木の根）を渡す。所有しない。持ち主が消える前に nullptr に戻すこと */
+	void SetUIRoot(UIElement* uiRoot);
 
 	/** @brief カメラトラックがピントを合わせる被写界深度を渡す（Framework 所有） */
 	void SetDepthOfField(DepthOfFieldRenderer* depthOfFieldRenderer);

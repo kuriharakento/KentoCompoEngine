@@ -29,12 +29,12 @@ void UIGauge::SetRatio(float ratio)
 
 void UIGauge::SetBackColor(const Vector4& color)
 {
-	if (back_) { back_->SetColor(color); }
+	backColor_ = color;
 }
 
 void UIGauge::SetFillColor(const Vector4& color)
 {
-	if (fill_) { fill_->SetColor(color); }
+	fillColor_ = color;
 }
 
 void UIGauge::SetBackBorder(const SpriteBorder& border)
@@ -66,13 +66,16 @@ void UIGauge::OnLayout()
 
 void UIGauge::OnDraw()
 {
+	const Vector4& tint = GetEffectiveTint();
 	if (back_)
 	{
+		back_->SetColor(MultiplyColor(backColor_, tint));
 		back_->Update();
 		back_->Draw();
 	}
 	if (fill_ && ratio_ > 0.0f && fillArea_.width > 0.0f)
 	{
+		fill_->SetColor(MultiplyColor(fillColor_, tint));
 		fill_->Update();
 		fill_->Draw();
 	}
