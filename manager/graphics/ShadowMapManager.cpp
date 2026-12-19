@@ -57,6 +57,8 @@ void ShadowMapManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManage
 	DebugUIManager::GetInstance()->RegisterSettingsPage(this, "レンダリング", "シャドウマップ", [this]()
 	{
 		ImGui::Text("Spot shadows redrawn this frame: %u", spotLightShadowRedrawCount_);
+		// 枠が増え続けていないかの確認用。使用中 = 払い出した枠 - 空き枠
+		ImGui::Text("DSV 使用中: %u / %u（空き枠 %u、解放待ち %u 件）", dsvIndex_ - static_cast<uint32_t>(freeDsvSlots_.size()), kMaxDSVCount, static_cast<uint32_t>(freeDsvSlots_.size()), static_cast<uint32_t>(retiredShadowMaps_.size()));
 		if (ImGui::Button("スポットライトの影を全部描き直す"))
 		{
 			InvalidateSpotLightShadows();

@@ -1110,6 +1110,7 @@ void LightManager::DrawInspectorImGui(const SelectionItem& item)
 		ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &light.intensity, 0.1f, 0.0f,100.0f);
 		ImGui::DragFloat(KCE::EditorWidgets::Property("半径"), &light.radius, 0.1f, 0.0f,1000.0f);
 		ImGui::DragFloat(KCE::EditorWidgets::Property("減衰"), &light.decay, 0.1f, 0.0f,10.0f);
+		ImGui::Checkbox(KCE::EditorWidgets::Property("影を出す"), &it->second.shadowEnabled);
 		break;
 	}
 

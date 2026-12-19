@@ -295,7 +295,11 @@ void ShadowMapPass::Execute(const RenderPassContext& ctx)
 
 			ctx.sceneManager->DrawShadow();
 			GameObjectManager::GetInstance()->DrawShadow();
-			ctx.shadowMapManager->EndShadowPass();
+			// 6面は同じ深度バッファの別の面。リソースの状態は最初の面で DEPTH_WRITE にして、最後の面の後でまとめて戻す
+			if (face + 1 == kPointLightFaceCount)
+			{
+				ctx.shadowMapManager->EndShadowPass();
+			}
 		}
 	}
 }
