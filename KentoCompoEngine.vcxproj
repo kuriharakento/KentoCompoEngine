@@ -187,6 +187,7 @@
     <ClCompile Include="editor\SceneGizmo.cpp" />
     <ClCompile Include="editor\Scene2DGizmo.cpp" />
     <ClCompile Include="editor\UIEditor.cpp" />
+    <ClCompile Include="ui\UIMotion.cpp" />
     <ClCompile Include="ui\UIWidgetDesc.cpp" />
     <ClCompile Include="ui\UILayoutBuilder.cpp" />
     <ClCompile Include="ui\UILayout.cpp" />
@@ -205,6 +206,7 @@
     <ClCompile Include="sequencer\core\TrackFactory.cpp" />
     <ClCompile Include="sequencer\editor\SequencerCommands.cpp" />
     <ClCompile Include="sequencer\editor\SequencerEditor.cpp" />
+    <ClCompile Include="sequencer\editor\SequencerUIPreview.cpp" />
     <ClCompile Include="sequencer\track\CameraTrack.cpp" />
     <ClCompile Include="sequencer\track\ComponentTrack.cpp" />
     <ClCompile Include="sequencer\track\EventTrack.cpp" />
@@ -487,6 +489,8 @@
     <ClInclude Include="editor\SceneGizmo.h" />
     <ClInclude Include="editor\Scene2DGizmo.h" />
     <ClInclude Include="editor\UIEditor.h" />
+    <ClInclude Include="ui\UIMotion.h" />
+    <ClInclude Include="ui\UIMotionDesc.h" />
     <ClInclude Include="ui\UIWidgetDesc.h" />
     <ClInclude Include="ui\UILayoutBuilder.h" />
     <ClInclude Include="ui\UILayout.h" />
@@ -512,6 +516,7 @@
     <ClInclude Include="sequencer\core\TrackFactory.h" />
     <ClInclude Include="sequencer\editor\SequencerCommands.h" />
     <ClInclude Include="sequencer\editor\SequencerEditor.h" />
+    <ClInclude Include="sequencer\editor\SequencerUIPreview.h" />
     <ClInclude Include="sequencer\track\CameraTrack.h" />
     <ClInclude Include="sequencer\track\ComponentTrack.h" />
     <ClInclude Include="sequencer\track\EventTrack.h" />

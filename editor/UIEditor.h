@@ -76,6 +76,10 @@ private:
 	/** @brief 予約した操作を行う（木をたどっていないときに呼ぶ） */
 	void ApplyPending();
 	void DrawKindFields(UIWidgetDesc& widget, bool& rebuild);
+	/** @brief 部品に付けた動きの一覧と編集、試し再生（1 つずつ。つなぐのはゲーム側のコード） */
+	void DrawMotionFields(UIWidgetDesc& widget);
+	/** @brief プレビューの部品で、動きを 1 つ再生する。部品が無ければ何もしない */
+	void PlayMotionPreview(const std::string& widgetName, const UIMotionDesc& motion);
 	void DrawRectFields(UIWidgetDesc& widget);
 	bool DrawTexturePicker(const char* label, std::string& path);
 #endif

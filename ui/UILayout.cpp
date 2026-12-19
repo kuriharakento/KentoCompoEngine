@@ -78,6 +78,16 @@ bool SaveUILayoutFile(const std::string& name, const UIWidgetTree& tree)
 	return true;
 }
 
+namespace
+{
+// 木の全部の部品から、動きを集める
+void CollectMotions(const UIWidgetDesc& widget, std::unordered_map<std::string, std::vector<UIMotionDesc>>& out)
+{
+	if (!widget.motions.empty()) { out[widget.name] = widget.motions; }
+	for (const auto& child : widget.children) { CollectMotions(*child, out); }
+}
+} // namespace
+
 bool UILayout::Load(const std::string& name, const UIResources& resources)
 {
 	UIWidgetTree tree;
@@ -86,6 +96,27 @@ bool UILayout::Load(const std::string& name, const UIResources& resources)
 		return false;
 	}
 	BuildUICanvas(tree, resources, canvas_);
+	motions_.clear();
+	CollectMotions(tree.GetRoot(), motions_);
 	return true;
+}
+
+bool UILayout::Play(const std::string& widgetName, const std::string& motionName, std::function<void()> onFinished)
+{
+	UIElement* element = FindUIElementByName(canvas_.GetRoot(), widgetName);
+	const auto found = motions_.find(widgetName);
+	if (!element || found == motions_.end())
+	{
+		return false;
+	}
+	for (const UIMotionDesc& motion : found->second)
+	{
+		if (motion.name == motionName)
+		{
+			canvas_.GetMotions().Play(*element, motion, std::move(onFinished));
+			return true;
+		}
+	}
+	return false;
 }
 } // namespace KCE

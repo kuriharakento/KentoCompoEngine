@@ -45,6 +45,9 @@ void UICanvas::CollectInteractive(UIElement& element, bool parentActive)
 
 void UICanvas::Update(const UIInput& input, float deltaTime)
 {
+	// 0. 動きを進める。部品の動き（UIAnimation）を先に更新して、下の長方形の決め直しに反映する
+	motions_.Update(root_, deltaTime);
+
 	// 1. 長方形を決め直す（親が動いていれば、子も動く）
 	root_.Layout(screenArea_);
 

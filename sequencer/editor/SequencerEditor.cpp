@@ -109,6 +109,7 @@ private:
 
 /** @brief シーケンスのエディタ用データで、プレビュー用の割り当てを置くキー */
 const char* const kPreviewBindingsKey = "previewBindings";
+const char* const kUIPreviewLayoutKey = "uiPreviewLayout";
 /** @brief プレビュー用の割り当てのうち、GameObject（役 → 名前）のキー */
 const char* const kPreviewObjectsKey = "objects";
 /** @brief プレビュー用の割り当てのうち、ライト（役 → ライト名）のキー */
@@ -176,9 +177,21 @@ constexpr float kBezierHandleGrabRadius = 9.0f;
 /** @brief 保存していない変更を捨てるかを聞く小窓の ID */
 const char* const kDiscardChangesPopupId = "保存していない変更###DiscardSequenceChanges";
 /** @brief 時間の目盛りの間隔の候補（秒）。ルーラーとカーブの横軸で共通 */
-constexpr float kTimeTickSteps[] = { 0.05f, 0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 5.0f, 10.0f, 30.0f, 60.0f };
+constexpr float kTimeTickSteps[] = { 0.01f, 0.02f, 0.05f, 0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 5.0f, 10.0f, 30.0f, 60.0f };
 /** @brief 時間の目盛りどうしに最低限あける間隔（ピクセル） */
 constexpr float kTimeTickMinSpacing = 40.0f;
+/** @brief ドープシートの拡大率（1秒あたりのピクセル数）の下限と上限。上限は 1/60 秒が数十ピクセルになる細かさ */
+constexpr float kMinPixelsPerSecond = 5.0f;
+constexpr float kMaxPixelsPerSecond = 8000.0f;
+/** @brief ホイール 1 目盛り・ズームボタン 1 回あたりの拡大率の変化 */
+constexpr float kWheelZoomStep = 0.15f;
+constexpr float kZoomButtonFactor = 1.5f;
+/** @brief ホイールで横に動かすとき、1 目盛りで動く画面上の距離（ピクセル） */
+constexpr float kWheelPanPixels = 100.0f;
+/** @brief 横スクロールの範囲の最低の長さ（秒）。シーケンスが短い・空でも、右へ動かせるようにする */
+constexpr float kMinScrollableSeconds = 10.0f;
+/** @brief ズームのスライダーの幅（ピクセル） */
+constexpr float kZoomSliderWidth = 150.0f;
 /** @brief トラック名欄の幅が、ドープシート全体の幅に占める割合と、その下限・上限（ピクセル） */
 constexpr float kHeaderWidthRatio = 0.35f;
 constexpr float kHeaderWidthMin = 220.0f;
@@ -215,7 +228,8 @@ const char* const kDopeSheetHint =
 	"キーをクリック・ドラッグ: 選択と移動（Ctrl で追加選択）\n"
 	"空いた所から引っ張る: 範囲選択\n"
 	"右クリック: メニュー\n"
-	"ホイール: 上下 / Shift+ホイール: 左右 / Ctrl+ホイール: 拡大縮小\n"
+	"ホイール: 上下（行が収まっているときは左右）/ Shift+ホイール: 左右 / Ctrl+ホイール: 拡大縮小\n"
+	"上の － ＋ とスライダー: 拡大縮小（細かい時刻を打つときに）\n"
 	"中ボタンドラッグ: 表示を動かす\n"
 	"上の目盛りをドラッグ: 再生位置";
 /** @brief カーブで使える操作の案内 */
@@ -570,7 +584,12 @@ void SequencerEditor::Initialize(CameraManager* cameraManager, LightManager* lig
 			if (CommandHistory::GetInstance()->IsDirty()) { window_->MarkDirty(); }
 			else { window_->ClearDirty(); }
 		},
-		[this]() { DrawInspectorWindow(); },
+		[this]()
+		{
+			// UI のプレビューは詳細の上に出す（タイムラインと並べて見られるように）
+			uiPreview_.DrawPanel();
+			DrawInspectorWindow();
+		},
 		[this]() { return SaveSequenceFile(filePath_, true); });
 	debugUI->RegisterEditor(this, *window_);
 	// トラックとキーの詳細は、シーケンサの窓の「詳細」パネルに出す（Inspector には出さない）
@@ -691,8 +710,14 @@ void SequencerEditor::RegisterSequenceCameraGizmo()
 	SceneGizmo::GetInstance()->RegisterTarget(this, SelectionKind::SequenceKey, std::move(keyTarget));
 }
 
+void SequencerEditor::InitializeUIPreview(const SceneContext& context)
+{
+	uiPreview_.Initialize(context, player_);
+}
+
 void SequencerEditor::Finalize()
 {
+	uiPreview_.Finalize();
 	if (DebugUIManager::HasInstance())
 	{
 		DebugUIManager::GetInstance()->Unregister(this);
@@ -794,11 +819,17 @@ void SequencerEditor::StorePreviewBindings()
 		editorData = nlohmann::json::object();
 	}
 	editorData[kPreviewBindingsKey] = { { kPreviewObjectsKey, objects }, { kPreviewLightsKey, lights } };
+	// UI プレビューで選んでいるレイアウト。次に開いたとき、すぐ確認できるように覚える
+	if (!uiPreview_.GetLayoutName().empty()) { editorData[kUIPreviewLayoutKey] = uiPreview_.GetLayoutName(); }
 }
 
 void SequencerEditor::RestorePreviewBindings()
 {
 	const nlohmann::json& editorData = sequence_.GetEditorData();
+	if (editorData.is_object() && editorData.contains(kUIPreviewLayoutKey) && editorData[kUIPreviewLayoutKey].is_string())
+	{
+		uiPreview_.SetLayoutName(editorData[kUIPreviewLayoutKey].get<std::string>());
+	}
 	if (!editorData.is_object() || !editorData.contains(kPreviewBindingsKey) || !editorData[kPreviewBindingsKey].is_object())
 	{
 		return;
@@ -1969,7 +2000,7 @@ void SequencerEditor::FrameAllKeys()
 	constexpr float kFramePadding = 40.0f;
 	const float width = (std::max)(ImGui::GetContentRegionAvail().x - view_.headerWidth - kFramePadding, 50.0f);
 	view_.scrollTime = 0.0f;
-	view_.pixelsPerSecond = std::clamp(width / (std::max)(endTime, kMinimumVisibleSeconds), 5.0f, 2000.0f);
+	view_.pixelsPerSecond = std::clamp(width / (std::max)(endTime, kMinimumVisibleSeconds), kMinPixelsPerSecond, kMaxPixelsPerSecond);
 }
 
 size_t SequencerEditor::GetVisibleRowCount(size_t trackIndex) const
@@ -2332,6 +2363,11 @@ void SequencerEditor::DrawTracks(const ImVec2& canvasMin, const ImVec2& canvasSi
 					for (size_t keyIndex = 0; aggregate && keyIndex < aggregate->GetKeyCount(); ++keyIndex)
 					{
 						const float x = TimeToPixel(aggregate->GetKeyTime(keyIndex), left);
+						// 右にスクロールして左へ出たキーを、トラック名欄の上に描かない
+						if (x < left || x > canvasMin.x + canvasSize.x)
+						{
+							continue;
+						}
 						drawList->AddCircleFilled(ImVec2(x, rowCenter), 5.0f, typeColor);
 					}
 				}
@@ -2352,7 +2388,8 @@ void SequencerEditor::DrawTracks(const ImVec2& canvasMin, const ImVec2& canvasSi
 			for (size_t keyIndex = 0; keyIndex < channel->GetKeyCount(); ++keyIndex)
 			{
 				const float x = TimeToPixel(channel->GetKeyTime(keyIndex), left);
-				if (x < left - kKeyMarkerRadius || x > canvasMin.x + canvasSize.x + kKeyMarkerRadius)
+				// 名前欄にはみ出さないよう、時間の欄の外のキーは描かない・掴めないことにする
+				if (x < left || x > canvasMin.x + canvasSize.x)
 				{
 					continue;
 				}
@@ -3464,6 +3501,30 @@ void SequencerEditor::DrawDopeSheet()
 	// ズームとスクロールはホイールと中ボタンのドラッグで行う
 	DrawPaneHeader("ドープシート", kDopeSheetHint);
 
+	// --- 拡大・縮小 --- 見えている範囲の中央を保ったまま、細かい時刻を指定しやすくする
+	{
+		const float zoomAreaWidth = (std::max)(ImGui::GetContentRegionAvail().x - view_.headerWidth, 1.0f);
+		const auto zoomAboutCenter = [this, zoomAreaWidth](float newPixelsPerSecond)
+		{
+			const float centerTime = view_.scrollTime + zoomAreaWidth * 0.5f / view_.pixelsPerSecond;
+			view_.pixelsPerSecond = std::clamp(newPixelsPerSecond, kMinPixelsPerSecond, kMaxPixelsPerSecond);
+			view_.scrollTime = (std::max)(centerTime - zoomAreaWidth * 0.5f / view_.pixelsPerSecond, 0.0f);
+		};
+		ImGui::SameLine();
+		if (ImGui::SmallButton("－##ZoomOut")) { zoomAboutCenter(view_.pixelsPerSecond / kZoomButtonFactor); }
+		ImGui::SetItemTooltip("縮小（Ctrl+ホイールでも）");
+		ImGui::SameLine();
+		float zoom = view_.pixelsPerSecond;
+		ImGui::SetNextItemWidth(kZoomSliderWidth);
+		if (ImGui::SliderFloat("##Zoom", &zoom, kMinPixelsPerSecond, kMaxPixelsPerSecond, "拡大 %.0f px/s", ImGuiSliderFlags_Logarithmic))
+		{
+			zoomAboutCenter(zoom);
+		}
+		ImGui::SameLine();
+		if (ImGui::SmallButton("＋##ZoomIn")) { zoomAboutCenter(view_.pixelsPerSecond * kZoomButtonFactor); }
+		ImGui::SetItemTooltip("拡大（Ctrl+ホイールでも）。細かい時刻を打つときに");
+	}
+
 	// --- キャンバス ---
 	const ImVec2 canvasMin = ImGui::GetCursorScreenPos();
 	ImVec2 canvasSize = ImGui::GetContentRegionAvail();
@@ -3519,20 +3580,23 @@ void SequencerEditor::DrawDopeSheet()
 	}
 
 	// 一般的な動画編集ソフトと同じホイール操作にする
-	if (timelineHovered_ && ImGui::GetIO().MouseWheel != 0.0f)
+	if (timelineHovered_ && (ImGui::GetIO().MouseWheel != 0.0f || ImGui::GetIO().MouseWheelH != 0.0f))
 	{
 		const float wheel = ImGui::GetIO().MouseWheel;
-		if (ImGui::GetIO().KeyCtrl)
+		// 横ホイール（タッチパッドの横スワイプなど）は、そのまま横に動かす
+		view_.scrollTime += ImGui::GetIO().MouseWheelH * (kWheelPanPixels / view_.pixelsPerSecond);
+		if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyAlt)
 		{
-			// Ctrl+ホイールでズーム。マウス位置の時刻を保ったまま拡大縮小する
+			// Ctrl（または Alt）+ホイールでズーム。マウス位置の時刻を保ったまま拡大縮小する
 			const float left = canvasMin.x + view_.headerWidth;
 			const float timeUnderMouse = PixelToTime(ImGui::GetIO().MousePos.x, left);
-			view_.pixelsPerSecond = std::clamp(view_.pixelsPerSecond * (1.0f + wheel * 0.1f), 5.0f, 2000.0f);
+			view_.pixelsPerSecond = std::clamp(view_.pixelsPerSecond * (1.0f + wheel * kWheelZoomStep), kMinPixelsPerSecond, kMaxPixelsPerSecond);
 			view_.scrollTime = timeUnderMouse - (ImGui::GetIO().MousePos.x - left) / view_.pixelsPerSecond;
 		}
-		else if (ImGui::GetIO().KeyShift)
+		else if (ImGui::GetIO().KeyShift || maxVerticalScroll <= 0.0f)
 		{
-			view_.scrollTime -= wheel * (100.0f / view_.pixelsPerSecond);
+			// Shift+ホイール。縦に動かす行が溢れていないときは、ホイールだけで横に動かせる
+			view_.scrollTime -= wheel * (kWheelPanPixels / view_.pixelsPerSecond);
 		}
 		else
 		{
@@ -3629,7 +3693,8 @@ void SequencerEditor::DrawDopeSheet()
 	ImGui::SetCursorScreenPos(ImVec2(canvasMin.x + view_.headerWidth, canvasMin.y + canvasSize.y - ImGui::GetFrameHeight()));
 	ImGui::SetNextItemWidth(canvasSize.x - view_.headerWidth);
 	const float visibleSeconds = (std::max)((canvasSize.x - view_.headerWidth) / view_.pixelsPerSecond, 0.01f);
-	const float maxScrollTime = (std::max)(sequence_.GetDuration() - visibleSeconds, 0.0f);
+	// 長さの外にも少し動かせるようにする。ホイールで先へ進んだ分は、枠が追いかけて戻されない
+	const float maxScrollTime = (std::max)({ (std::max)(sequence_.GetDuration(), kMinScrollableSeconds) - visibleSeconds * 0.25f, view_.scrollTime, 0.0f });
 	ImGui::SliderFloat("##TimeScrollbar", &view_.scrollTime, 0.0f, maxScrollTime, "", ImGuiSliderFlags_AlwaysClamp);
 
 	// キャンバス領域を確保しておかないと、後続のUIが重なって描かれる

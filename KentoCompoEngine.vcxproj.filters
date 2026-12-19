@@ -339,6 +339,9 @@
     <ClCompile Include="editor\UIEditor.cpp">
       <Filter>editor</Filter>
     </ClCompile>
+    <ClCompile Include="ui\UIMotion.cpp">
+      <Filter>ui</Filter>
+    </ClCompile>
     <ClCompile Include="ui\UIWidgetDesc.cpp">
       <Filter>ui</Filter>
     </ClCompile>
@@ -786,6 +789,9 @@
     <ClCompile Include="sequencer\editor\SequencerEditor.cpp">
       <Filter>sequencer\editor</Filter>
     </ClCompile>
+    <ClCompile Include="sequencer\editor\SequencerUIPreview.cpp">
+      <Filter>sequencer\editor</Filter>
+    </ClCompile>
     <ClCompile Include="sequencer\runtime\CutsceneManager.cpp">
       <Filter>sequencer\runtime</Filter>
     </ClCompile>
@@ -1027,6 +1033,12 @@
     </ClInclude>
     <ClInclude Include="editor\UIEditor.h">
       <Filter>editor</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIMotion.h">
+      <Filter>ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\UIMotionDesc.h">
+      <Filter>ui</Filter>
     </ClInclude>
     <ClInclude Include="ui\UIWidgetDesc.h">
       <Filter>ui</Filter>
@@ -1689,6 +1701,9 @@
       <Filter>sequencer\editor</Filter>
     </ClInclude>
     <ClInclude Include="sequencer\editor\SequencerEditor.h">
+      <Filter>sequencer\editor</Filter>
+    </ClInclude>
+    <ClInclude Include="sequencer\editor\SequencerUIPreview.h">
       <Filter>sequencer\editor</Filter>
     </ClInclude>
     <ClInclude Include="sequencer\runtime\CutsceneManager.h">

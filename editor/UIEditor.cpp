@@ -70,6 +70,7 @@ bool UIEditor::HasInstance()
 
 #include "ImGui/imgui.h"
 #include "base/PathManager.h"
+#include "ui/UIMotion.h"
 #include "editor/Scene2DGizmo.h"
 #include "editor/SelectionContext.h"
 #include "editor/command/CommandHistory.h"
@@ -85,6 +86,7 @@ namespace
 // 壊した部品を預かるフレーム数。GPU が使い終わるのを待つ（スワップチェーンの枚数より多く）
 constexpr int kRetireFrames = 8;
 constexpr float kPreviewDeltaTime = 1.0f / 60.0f;
+/** @brief シーケンスが空で長さが 0 のときに、時刻バーが使う最低の長さ（秒） */
 // プレビューの絵の大きさ（16:9）と背景の明るさ
 constexpr uint32_t kPreviewWidth = 1280;
 constexpr uint32_t kPreviewHeight = 720;
@@ -109,6 +111,16 @@ constexpr float kDefaultGaugeRatio = 0.5f;
 constexpr float kMinFontSize = 4.0f;
 constexpr float kMaxFontSize = 512.0f;
 constexpr float kMaxBorder = 4096.0f;
+// 動きの編集欄の上限・刻み
+constexpr float kMaxMotionSeconds = 10.0f;
+constexpr float kMotionSecondsSpeed = 0.01f;
+constexpr float kMaxMotionOffset = 4096.0f;
+constexpr float kMaxPopScale = 2.0f;
+constexpr float kMaxShakeAmplitude = 512.0f;
+constexpr size_t kMotionNameSize = 64;
+// ベジェの制御点の y の範囲と、ドラッグの刻み
+constexpr float kMaxBezierY = 3.0f;
+constexpr float kBezierSpeed = 0.01f;
 
 const char* KindLabel(UIWidgetKind kind)
 {
@@ -1083,6 +1095,209 @@ void UIEditor::DrawKindFields(UIWidgetDesc& widget, bool& rebuild)
 	}
 }
 
+// 曲線の形を描く。editable なら、ベジェの制御点 2 つ（丸）をドラッグして動かせる
+static bool DrawEaseCurve(UIMotionEase ease, Vector4& bezier, bool editable)
+{
+	constexpr float kCurveWidth = 180.0f;
+	constexpr float kCurveHeight = 140.0f;
+	// 縦軸が表す範囲。行き過ぎるカーブ（back・elastic・ベジェ）も収まる
+	constexpr float kYMin = -0.5f;
+	constexpr float kYMax = 1.5f;
+	constexpr int kSegments = 48;
+	constexpr float kHandleRadius = 5.0f;
+	constexpr float kGrabRadius = 14.0f;
+	constexpr float kCurveThickness = 2.0f;
+
+	const ImVec2 size(kCurveWidth, kCurveHeight);
+	ImGui::InvisibleButton("##EaseCurve", size);
+	const ImVec2 min = ImGui::GetItemRectMin();
+	const ImVec2 max = ImGui::GetItemRectMax();
+	const auto toScreen = [&](float x, float y)
+	{
+		return ImVec2(min.x + x * size.x, min.y + (kYMax - y) / (kYMax - kYMin) * size.y);
+	};
+
+	bool changed = false;
+	if (editable)
+	{
+		// つかんだ瞬間に、近い方の制御点を決める。離すまでそれを動かす
+		ImGuiStorage* storage = ImGui::GetStateStorage();
+		const ImGuiID id = ImGui::GetItemID();
+		const ImVec2 mouse = ImGui::GetIO().MousePos;
+		if (ImGui::IsItemActivated())
+		{
+			const ImVec2 first = toScreen(bezier.x, bezier.y);
+			const ImVec2 second = toScreen(bezier.z, bezier.w);
+			const float distanceFirst = std::hypot(mouse.x - first.x, mouse.y - first.y);
+			const float distanceSecond = std::hypot(mouse.x - second.x, mouse.y - second.y);
+			int handle = -1;
+			if (distanceFirst <= kGrabRadius || distanceSecond <= kGrabRadius) { handle = distanceFirst <= distanceSecond ? 0 : 1; }
+			storage->SetInt(id, handle);
+		}
+		if (ImGui::IsItemActive())
+		{
+			const int handle = storage->GetInt(id, -1);
+			if (handle >= 0)
+			{
+				const float x = std::clamp((mouse.x - min.x) / size.x, 0.0f, 1.0f);
+				const float y = std::clamp(kYMax - (mouse.y - min.y) / size.y * (kYMax - kYMin), kYMin, kYMax);
+				if (handle == 0) { bezier.x = x; bezier.y = y; }
+				else { bezier.z = x; bezier.w = y; }
+				changed = true;
+			}
+		}
+	}
+
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	drawList->AddRectFilled(min, max, IM_COL32(24, 24, 28, 255));
+	// 0 と 1 の線。曲線がここを出たら、行き過ぎている
+	drawList->AddLine(toScreen(0.0f, 0.0f), toScreen(1.0f, 0.0f), IM_COL32(90, 90, 100, 255));
+	drawList->AddLine(toScreen(0.0f, 1.0f), toScreen(1.0f, 1.0f), IM_COL32(90, 90, 100, 255));
+	if (editable)
+	{
+		drawList->AddLine(toScreen(0.0f, 0.0f), toScreen(bezier.x, bezier.y), IM_COL32(120, 150, 220, 200));
+		drawList->AddLine(toScreen(1.0f, 1.0f), toScreen(bezier.z, bezier.w), IM_COL32(120, 150, 220, 200));
+	}
+	ImVec2 previous = toScreen(0.0f, 0.0f);
+	for (int i = 1; i <= kSegments; ++i)
+	{
+		const float t = static_cast<float>(i) / static_cast<float>(kSegments);
+		const ImVec2 point = toScreen(t, ApplyUIMotionEase(ease, t, bezier));
+		drawList->AddLine(previous, point, IM_COL32(255, 200, 80, 255), kCurveThickness);
+		previous = point;
+	}
+	if (editable)
+	{
+		drawList->AddCircleFilled(toScreen(bezier.x, bezier.y), kHandleRadius, IM_COL32(120, 170, 255, 255));
+		drawList->AddCircleFilled(toScreen(bezier.z, bezier.w), kHandleRadius, IM_COL32(120, 170, 255, 255));
+	}
+	return changed;
+}
+
+void UIEditor::PlayMotionPreview(const std::string& widgetName, const UIMotionDesc& motion)
+{
+	UIElement* element = canvas_ ? FindUIElementByName(canvas_->GetRoot(), widgetName) : nullptr;
+	if (element)
+	{
+		canvas_->GetMotions().Play(*element, motion);
+	}
+}
+
+void UIEditor::DrawMotionFields(UIWidgetDesc& widget)
+{
+	bool changed = false;
+	int removeIndex = -1;
+	for (size_t i = 0; i < widget.motions.size(); ++i)
+	{
+		UIMotionDesc& motion = widget.motions[i];
+		ImGui::PushID(static_cast<int>(i));
+		ImGui::SeparatorText(motion.name.c_str());
+
+		char nameBuffer[kMotionNameSize];
+		std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", motion.name.c_str());
+		if (ImGui::InputText(EditorWidgets::Property("名前"), nameBuffer, sizeof(nameBuffer)))
+		{
+			motion.name = nameBuffer;
+			changed = true;
+		}
+		const bool duplicated = std::any_of(widget.motions.begin(), widget.motions.end(),
+			[&motion](const UIMotionDesc& other) { return &other != &motion && other.name == motion.name; });
+		if (duplicated || motion.name.empty())
+		{
+			ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), motion.name.empty() ? "名前が空です" : "同じ名前の動きがあります（再生は最初の 1 つだけ）");
+		}
+
+		int kind = static_cast<int>(motion.kind);
+		if (ImGui::Combo(EditorWidgets::Property("種類"), &kind, "フェード\0スライド\0ポップ\0揺れ\0"))
+		{
+			motion.kind = static_cast<UIMotionKind>(kind);
+			changed = true;
+		}
+		changed |= ImGui::DragFloat(EditorWidgets::Property("時間"), &motion.duration, kMotionSecondsSpeed, 0.0f, kMaxMotionSeconds, "%.2f 秒");
+		changed |= ImGui::DragFloat(EditorWidgets::Property("待ち"), &motion.delay, kMotionSecondsSpeed, 0.0f, kMaxMotionSeconds, "%.2f 秒");
+		if (ImGui::IsItemHovered()) { ImGui::SetTooltip("再生を始めてから、動き出すまでの待ち"); }
+		if (ImGui::BeginCombo(EditorWidgets::Property("カーブ"), UIMotionEaseKey(motion.ease)))
+		{
+			for (int k = 0; k < kUIMotionEaseCount; ++k)
+			{
+				const UIMotionEase candidate = static_cast<UIMotionEase>(k);
+				if (ImGui::Selectable(UIMotionEaseKey(candidate), candidate == motion.ease))
+				{
+					motion.ease = candidate;
+					changed = true;
+				}
+			}
+			ImGui::EndCombo();
+		}
+		if (ImGui::IsItemHovered()) { ImGui::SetTooltip("In: ゆっくり始まる / Out: ゆっくり止まる。cubicBezier は曲線を自由に描ける"); }
+		const bool isBezier = motion.ease == UIMotionEase::CubicBezier;
+		if (isBezier)
+		{
+			changed |= ImGui::DragFloat4(EditorWidgets::Property("制御点"), &motion.bezier.x, kBezierSpeed, -kMaxBezierY, kMaxBezierY);
+			// x（時間）は 0〜1 の外に置けない
+			motion.bezier.x = std::clamp(motion.bezier.x, 0.0f, 1.0f);
+			motion.bezier.z = std::clamp(motion.bezier.z, 0.0f, 1.0f);
+		}
+		changed |= DrawEaseCurve(motion.ease, motion.bezier, isBezier);
+
+		switch (motion.kind)
+		{
+		case UIMotionKind::Fade:
+			changed |= ImGui::SliderFloat(EditorWidgets::Property("最初の透明度"), &motion.fromAlpha, 0.0f, 1.0f);
+			changed |= ImGui::SliderFloat(EditorWidgets::Property("最後の透明度"), &motion.toAlpha, 0.0f, 1.0f);
+			break;
+		case UIMotionKind::Slide:
+			changed |= ImGui::DragFloat2(EditorWidgets::Property("最初のずれ"), &motion.fromOffset.x, 1.0f, -kMaxMotionOffset, kMaxMotionOffset);
+			if (ImGui::IsItemHovered()) { ImGui::SetTooltip("今の配置からのずれ（ピクセル）。出てくる動きなら、画面の外に置く"); }
+			changed |= ImGui::DragFloat2(EditorWidgets::Property("最後のずれ"), &motion.toOffset.x, 1.0f, -kMaxMotionOffset, kMaxMotionOffset);
+			break;
+		case UIMotionKind::Pop:
+			changed |= ImGui::SliderFloat(EditorWidgets::Property("大きくする量"), &motion.popScale, 0.0f, kMaxPopScale);
+			if (ImGui::IsItemHovered()) { ImGui::SetTooltip("0.2 なら、いちばん大きいときに 1.2 倍"); }
+			break;
+		case UIMotionKind::Shake:
+			changed |= ImGui::DragFloat(EditorWidgets::Property("揺れ幅"), &motion.shakeAmplitude, 0.5f, 0.0f, kMaxShakeAmplitude, "%.1f px");
+			break;
+		}
+
+		if (ImGui::Button("再生")) { PlayMotionPreview(widget.name, motion); }
+		ImGui::SetItemTooltip("プレビューで、この動きだけを再生する");
+		ImGui::SameLine();
+		if (ImGui::Button("削除")) { removeIndex = static_cast<int>(i); }
+		ImGui::PopID();
+	}
+	if (removeIndex >= 0)
+	{
+		widget.motions.erase(widget.motions.begin() + removeIndex);
+		changed = true;
+	}
+
+	ImGui::Separator();
+	if (ImGui::Button("＋ 動きを追加"))
+	{
+		UIMotionDesc added;
+		// 名前は、その部品の中で重ならないようにする
+		for (int number = static_cast<int>(widget.motions.size()) + 1;; ++number)
+		{
+			const std::string candidate = "motion_" + std::to_string(number);
+			const bool used = std::any_of(widget.motions.begin(), widget.motions.end(),
+				[&candidate](const UIMotionDesc& other) { return other.name == candidate; });
+			if (!used) { added.name = candidate; break; }
+		}
+		widget.motions.push_back(added);
+		changed = true;
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("最初の状態に戻す"))
+	{
+		// 再生で動かした分（残った透明度やずれ）を戻す
+		Rebuild();
+	}
+	ImGui::SetItemTooltip("プレビューの部品を組み直して、動かす前の見た目に戻す");
+
+	if (changed) { touched_ = true; }
+}
+
 void UIEditor::DrawDetails()
 {
 	const SelectionItem& item = SelectionContext::GetInstance()->GetPrimary();
@@ -1137,6 +1352,12 @@ void UIEditor::DrawDetails()
 	if (widget->kind != UIWidgetKind::Group && EditorWidgets::BeginSection("見た目"))
 	{
 		DrawKindFields(*widget, rebuild);
+		EditorWidgets::EndSection();
+	}
+	// 動き。ふだんは使わないので、閉じておく。ゲームは「部品の名前 + 動きの名前」で再生する
+	if (EditorWidgets::BeginSection("動き##UIMotions", false))
+	{
+		DrawMotionFields(*widget);
 		EditorWidgets::EndSection();
 	}
 	if (rebuild)

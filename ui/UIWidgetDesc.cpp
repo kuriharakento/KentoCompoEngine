@@ -14,6 +14,9 @@ constexpr int kMaxDepth = 64;
 
 constexpr const char* kKindKeys[] = { "group", "image", "button", "label", "gauge" };
 constexpr const char* kAlignKeys[] = { "left", "center", "right" };
+constexpr const char* kMotionKindKeys[] = { "fade", "slide", "pop", "shake" };
+constexpr const char* kMotionEaseKeys[] = { "linear", "sineIn", "sineOut", "sineInOut", "quadIn", "quadOut", "quadInOut", "cubicIn", "cubicOut", "cubicInOut", "quartIn", "quartOut", "quartInOut", "quintIn", "quintOut", "quintInOut", "expoIn", "expoOut", "expoInOut", "circIn", "circOut", "circInOut", "backIn", "backOut", "backInOut", "elasticIn", "elasticOut", "elasticInOut", "bounceIn", "bounceOut", "bounceInOut", "cubicBezier" };
+static_assert(sizeof(kMotionEaseKeys) / sizeof(kMotionEaseKeys[0]) == kUIMotionEaseCount, "UIMotionEase と文字列の数が合わない");
 
 nlohmann::ordered_json Vec2(const Vector2& v) { return { v.x, v.y }; }
 nlohmann::ordered_json Vec4(const Vector4& v) { return { v.x, v.y, v.z, v.w }; }
@@ -78,6 +81,14 @@ std::unique_ptr<UIWidgetDesc> FromJsonDepth(const nlohmann::json& json, int dept
 	ReadVec4(json, "fillColor", widget->fillColor);
 	if (json.contains("ratio") && json["ratio"].is_number()) { widget->ratio = json["ratio"].get<float>(); }
 	if (json.contains("padding") && json["padding"].is_number()) { widget->padding = json["padding"].get<float>(); }
+	if (json.contains("motions") && json["motions"].is_array())
+	{
+		for (const auto& motionJson : json["motions"])
+		{
+			UIMotionDesc motion;
+			if (UIMotionFromJson(motionJson, motion)) { widget->motions.push_back(std::move(motion)); }
+		}
+	}
 	if (json.contains("children") && json["children"].is_array())
 	{
 		for (const auto& childJson : json["children"])
@@ -155,6 +166,94 @@ bool UIWidgetKindFromKey(const std::string& key, UIWidgetKind& kind)
 	return false;
 }
 
+const char* UIMotionKindKey(UIMotionKind kind)
+{
+	return kMotionKindKeys[static_cast<size_t>(kind)];
+}
+
+bool UIMotionKindFromKey(const std::string& key, UIMotionKind& kind)
+{
+	for (size_t i = 0; i < sizeof(kMotionKindKeys) / sizeof(kMotionKindKeys[0]); ++i)
+	{
+		if (key == kMotionKindKeys[i])
+		{
+			kind = static_cast<UIMotionKind>(i);
+			return true;
+		}
+	}
+	return false;
+}
+
+const char* UIMotionEaseKey(UIMotionEase ease)
+{
+	return kMotionEaseKeys[static_cast<size_t>(ease)];
+}
+
+bool UIMotionEaseFromKey(const std::string& key, UIMotionEase& ease)
+{
+	for (size_t i = 0; i < sizeof(kMotionEaseKeys) / sizeof(kMotionEaseKeys[0]); ++i)
+	{
+		if (key == kMotionEaseKeys[i])
+		{
+			ease = static_cast<UIMotionEase>(i);
+			return true;
+		}
+	}
+	return false;
+}
+
+nlohmann::ordered_json UIMotionToJson(const UIMotionDesc& motion)
+{
+	nlohmann::ordered_json json;
+	json["name"] = motion.name;
+	json["kind"] = UIMotionKindKey(motion.kind);
+	json["duration"] = motion.duration;
+	if (motion.delay != 0.0f) { json["delay"] = motion.delay; }
+	json["ease"] = UIMotionEaseKey(motion.ease);
+	if (motion.ease == UIMotionEase::CubicBezier) { json["bezier"] = Vec4(motion.bezier); }
+	switch (motion.kind)
+	{
+	case UIMotionKind::Fade:
+		json["fromAlpha"] = motion.fromAlpha;
+		json["toAlpha"] = motion.toAlpha;
+		break;
+	case UIMotionKind::Slide:
+		json["fromOffset"] = Vec2(motion.fromOffset);
+		json["toOffset"] = Vec2(motion.toOffset);
+		break;
+	case UIMotionKind::Pop:
+		json["popScale"] = motion.popScale;
+		break;
+	case UIMotionKind::Shake:
+		json["shakeAmplitude"] = motion.shakeAmplitude;
+		break;
+	}
+	return json;
+}
+
+bool UIMotionFromJson(const nlohmann::json& json, UIMotionDesc& motion)
+{
+	UIMotionDesc result;
+	if (!json.is_object() || !json.contains("kind") || !json["kind"].is_string()
+		|| !UIMotionKindFromKey(json["kind"].get<std::string>(), result.kind))
+	{
+		return false;
+	}
+	if (json.contains("name") && json["name"].is_string()) { result.name = json["name"].get<std::string>(); }
+	if (json.contains("duration") && json["duration"].is_number()) { result.duration = json["duration"].get<float>(); }
+	if (json.contains("delay") && json["delay"].is_number()) { result.delay = json["delay"].get<float>(); }
+	if (json.contains("ease") && json["ease"].is_string()) { UIMotionEaseFromKey(json["ease"].get<std::string>(), result.ease); }
+	if (json.contains("fromAlpha") && json["fromAlpha"].is_number()) { result.fromAlpha = json["fromAlpha"].get<float>(); }
+	if (json.contains("toAlpha") && json["toAlpha"].is_number()) { result.toAlpha = json["toAlpha"].get<float>(); }
+	ReadVec4(json, "bezier", result.bezier);
+	ReadVec2(json, "fromOffset", result.fromOffset);
+	ReadVec2(json, "toOffset", result.toOffset);
+	if (json.contains("popScale") && json["popScale"].is_number()) { result.popScale = json["popScale"].get<float>(); }
+	if (json.contains("shakeAmplitude") && json["shakeAmplitude"].is_number()) { result.shakeAmplitude = json["shakeAmplitude"].get<float>(); }
+	motion = std::move(result);
+	return true;
+}
+
 nlohmann::ordered_json UIWidgetToJson(const UIWidgetDesc& widget)
 {
 	nlohmann::ordered_json json;
@@ -194,6 +293,12 @@ nlohmann::ordered_json UIWidgetToJson(const UIWidgetDesc& widget)
 		json["fillColor"] = Vec4(widget.fillColor);
 		json["ratio"] = widget.ratio;
 		json["padding"] = widget.padding;
+	}
+	if (!widget.motions.empty())
+	{
+		nlohmann::ordered_json motions = nlohmann::ordered_json::array();
+		for (const UIMotionDesc& motion : widget.motions) { motions.push_back(UIMotionToJson(motion)); }
+		json["motions"] = motions;
 	}
 	if (!widget.children.empty())
 	{

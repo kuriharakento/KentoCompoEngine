@@ -11,6 +11,7 @@
 #include "manager/editor/EditorWindow.h"
 #include "sequencer/core/Sequence.h"
 #include "sequencer/core/SequencePlayer.h"
+#include "sequencer/editor/SequencerUIPreview.h"
 
 #ifdef USE_IMGUI
 #include "externals/imgui/imgui.h"
@@ -90,6 +91,8 @@ public:
 	 * @brief 終了処理
 	 */
 	void Finalize();
+	/** @brief UI プレビューに描画の資源を渡す。SceneContext が揃ってから 1 回呼ぶ */
+	void InitializeUIPreview(const SceneContext& context);
 
 	/**
 	 * @brief 毎フレームの更新
@@ -132,6 +135,7 @@ private:
 	SequencerEditor& operator=(const SequencerEditor&) = delete;
 
 	std::unique_ptr<EditorWindow> window_;	//!< 独立エディタの窓
+	SequencerUIPreview uiPreview_;			//!< UI トラックの確認用プレビュー
 
 	// --- UI描画 ---
 
@@ -544,6 +548,7 @@ public:
 		(void)postProcessManager;
 	}
 	void Finalize() {}
+	void InitializeUIPreview(const SceneContext&) {}
 	void Update() {}
 
 	Sequence& GetSequence() { return sequence_; }

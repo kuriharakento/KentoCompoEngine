@@ -4,6 +4,7 @@
 #include "ui/UIElement.h"
 #include "ui/UIFocus.h"
 #include "ui/UIInput.h"
+#include "ui/UIMotion.h"
 
 namespace KCE
 {
@@ -39,6 +40,9 @@ public:
 	/** @brief 描く（Update の後） */
 	void Draw();
 
+	/** @brief 動きの再生。Update のたびに進む。再生は部品の名前から行うなら UILayout::Play が便利 */
+	UIMotionPlayer& GetMotions() { return motions_; }
+
 	/** @brief フォーカス中の部品。無ければ nullptr。借りるだけ */
 	UIElement* GetFocused() const { return focused_; }
 	/** @brief マウスが乗っている部品。無ければ nullptr。借りるだけ */
@@ -56,6 +60,7 @@ private:
 
 	UIElement root_;
 	UIRectArea screenArea_{ 0.0f, 0.0f, 1920.0f, 1080.0f };
+	UIMotionPlayer motions_;
 
 	// 以下の部品は、すべて木の中の物を借りているだけ（所有しない）。毎フレーム集め直すので、消えた物は次の Update で外れる
 	UIElement* focused_ = nullptr;

@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include "math/Vector4.h"
+#include "ui/UIMotionDesc.h"
 #include "ui/UIRect.h"
 
 namespace KCE
@@ -62,6 +63,9 @@ struct UIWidgetDesc
 	Vector4 fillColor{ 0.3f, 0.9f, 0.4f, 1.0f };
 	float ratio = 1.0f;
 	float padding = 0.0f;
+
+	// この部品に付けた動き。名前は、この部品の中で一意にする
+	std::vector<UIMotionDesc> motions;
 
 	std::vector<std::unique_ptr<UIWidgetDesc>> children;
 };
