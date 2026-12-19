@@ -262,6 +262,15 @@ void Framework::Initialize()
 	// 演出シーケンサの初期化。編集用カメラをここで追加するため、
 	// カメラマネージャーの初期化より後に行う。
 	SequencerEditor::GetInstance()->Initialize(cameraManager_.get(), lightManager_.get(), postProcessManager_.get());
+	// シーケンサの UI プレビューが使う資源（描画と文字）。アプリ側から渡さなくて済むよう、ここで渡す
+	{
+		SceneContext previewContext;
+		previewContext.spriteCommon = spriteCommon_.get();
+		previewContext.subViewProvider = this;
+		previewContext.glyphAtlas = glyphAtlas_.get();
+		previewContext.textSpritePipeline = textSpritePipeline_.get();
+		SequencerEditor::GetInstance()->InitializeUIPreview(previewContext);
+	}
 
 	// シャドウマップマネージャーの初期化
 	shadowMapManager_ = std::make_unique<ShadowMapManager>();
