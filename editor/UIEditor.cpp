@@ -1381,6 +1381,9 @@ void UIEditor::Finalize()
 }
 
 void UIEditor::RestoreSnapshot(const nlohmann::json&, uint32_t) {}
+
+// Window::Save から呼ばれるので、ImGui が無いビルドでも定義が要る
+bool UIEditor::SaveCurrent() { return false; }
 } // namespace KCE
 
 #endif
