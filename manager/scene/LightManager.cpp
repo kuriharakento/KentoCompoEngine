@@ -660,158 +660,232 @@ void LightManager::CreateConstantBuffer()
 void LightManager::DrawImGui()
 {
 #ifdef USE_IMGUI
-	ImGui::SeparatorText("デバッグ表示");
-	ImGui::Checkbox(KCE::EditorWidgets::Property("ディレクショナルライト"), &showDirectionalLightDebug_);
-	ImGui::Checkbox(KCE::EditorWidgets::Property("ポイントライト"), &showPointLightDebug_);
-	ImGui::Checkbox(KCE::EditorWidgets::Property("スポットライト"), &showSpotLightDebug_);
-	ImGui::Checkbox(KCE::EditorWidgets::Property("選んでいるライトだけ"), &showSelectedLightOnly_);
+	using KCE::EditorWidgets::BeginSection;
+	using KCE::EditorWidgets::EndSection;
+	using KCE::EditorWidgets::Property;
 
-	if (ImGui::BeginTabBar("LightTabs"))
+	// 全消しの確認ポップアップ用。どれを消すかを覚えておく
+	enum class ClearTarget { None, Point, Spot, All };
+	static ClearTarget pendingClear = ClearTarget::None;
+	constexpr const char* kClearPopupId = "ライトを消す##LightClear";
+
+	/*--------------[ デバッグ表示 ]-----------------*/
+	if (BeginSection("デバッグ表示"))
 	{
-		/*--------------[ ライトオプションタブ ]-----------------*/
-		if (ImGui::BeginTabItem("ライト設定"))
+		ImGui::Checkbox(Property("ディレクショナルライト"), &showDirectionalLightDebug_);
+		ImGui::Checkbox(Property("ポイントライト"), &showPointLightDebug_);
+		ImGui::Checkbox(Property("スポットライト"), &showSpotLightDebug_);
+		ImGui::Checkbox(Property("選んでいるライトだけ"), &showSelectedLightOnly_);
+		EndSection();
+	}
+
+	/*--------------[ ライト一覧 ]-----------------*/
+	if (BeginSection("ライト一覧"))
+	{
+		ImGui::Text("ポイントライト : %d 本 / スポットライト : %d 本", lightCount_.pointLightCount, lightCount_.spotLightCount);
+
+		if (ImGui::Button("ポイントライトを追加"))
 		{
-			// イージング関数の選択肢
-			const char* easingOptions[] = {
-				"EaseInSine",
-				"EaseOutSine",
-				"EaseInOutSine",
-				"EaseInQuint",
-				"EaseOutQuint",
-				"EaseInOutQuint",
-				"EaseInCirc",
-				"EaseOutCirc",
-				"EaseInOutCirc",
-				"EaseInElastic",
-				"EaseOutElastic",
-				"EaseInOutElastic",
-				"EaseInExpo",
-				"EaseOutQuad",
-				"EaseInOutQuart",
-				"EaseInBack",
-				"EaseOutBack",
-				"EaseInOutBack",
-				"EaseInBounce",
-				"EaseOutBounce",
-				"EaseInOutBounce"
-			};
-			static int currentEasingIndex = 0;
-
-			// イージングの時間
-			ImGui::DragFloat(KCE::EditorWidgets::Property("イージング時間"), &duration_, 0.1f, 0.0f, 10.0f);
-
-			// イージング関数の選択
-			if (ImGui::Combo(KCE::EditorWidgets::Property("イージング関数"), &currentEasingIndex, easingOptions, IM_ARRAYSIZE(easingOptions))) {
-				switch (currentEasingIndex) {
-				case 0: pEasingFunc_ = EaseInSine<float>; break;
-				case 1: pEasingFunc_ = EaseOutSine<float>; break;
-				case 2: pEasingFunc_ = EaseInOutSine<float>; break;
-				case 3: pEasingFunc_ = EaseInQuint<float>; break;
-				case 4: pEasingFunc_ = EaseOutQuint<float>; break;
-				case 5: pEasingFunc_ = EaseInOutQuint<float>; break;
-				case 6: pEasingFunc_ = EaseInCirc<float>; break;
-				case 7: pEasingFunc_ = EaseOutCirc<float>; break;
-				case 8: pEasingFunc_ = EaseInOutCirc<float>; break;
-				case 9: pEasingFunc_ = EaseInElastic<float>; break;
-				case 10: pEasingFunc_ = EaseOutElastic<float>; break;
-				case 11: pEasingFunc_ = EaseInOutElastic<float>; break;
-				case 12: pEasingFunc_ = EaseInExpo<float>; break;
-				case 13: pEasingFunc_ = EaseOutQuad<float>; break;
-				case 14: pEasingFunc_ = EaseInOutQuart<float>; break;
-				case 15: pEasingFunc_ = EaseInBack<float>; break;
-				case 16: pEasingFunc_ = EaseOutBack<float>; break;
-				case 17: pEasingFunc_ = EaseInOutBack<float>; break;
-				case 18: pEasingFunc_ = EaseInBounce<float>; break;
-				case 19: pEasingFunc_ = EaseOutBounce<float>; break;
-				case 20: pEasingFunc_ = EaseInOutBounce<float>; break;
-				}
-			}
-
-			// 全ライトクリアボタン
-			ImGui::SeparatorText("一覧を消す");
-			if (ImGui::Button("全部消す"))
-			{
-				Clear();
-			}
-			ImGui::EndTabItem();
+			AddPointLight("PointLight" + std::to_string(pointLights_.size()));
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("スポットライトを追加"))
+		{
+			AddSpotLight("SpotLight" + std::to_string(spotLights_.size()));
 		}
 
-		/*--------------[ ポイントライトタブ ]-----------------*/
-		if (ImGui::BeginTabItem("ポイントライト"))
+		// 消すボタンは押し間違いで全部飛ぶので、確認を挟む
+		if (ImGui::Button("ポイントを全部消す"))
 		{
-			// リストオプション
-			ImGui::SeparatorText("一覧の操作");
-			ImGui::Text("PointLight Count : %d", lightCount_.pointLightCount);
-			if (ImGui::Button("ポイントライトを追加"))
+			pendingClear = ClearTarget::Point;
+			ImGui::OpenPopup(kClearPopupId);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("スポットを全部消す"))
+		{
+			pendingClear = ClearTarget::Spot;
+			ImGui::OpenPopup(kClearPopupId);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("すべて消す"))
+		{
+			pendingClear = ClearTarget::All;
+			ImGui::OpenPopup(kClearPopupId);
+		}
+
+		if (ImGui::BeginPopupModal(kClearPopupId, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		{
+			const char* targetName = pendingClear == ClearTarget::Point ? "ポイントライト"
+				: pendingClear == ClearTarget::Spot ? "スポットライト" : "ポイントとスポットのライト";
+			ImGui::Text("%sを全部消します。元に戻せません。", targetName);
+			if (ImGui::Button("消す"))
 			{
-				AddPointLight("PointLight" + std::to_string(pointLights_.size()));
+				switch (pendingClear)
+				{
+				case ClearTarget::Point:
+					pointLights_.clear();
+					pointLightNames_.clear();
+					lightCount_.pointLightCount = 0;
+					break;
+				case ClearTarget::Spot:
+					spotLights_.clear();
+					spotLightNames_.clear();
+					lightCount_.spotLightCount = 0;
+					break;
+				case ClearTarget::All:
+					Clear();
+					break;
+				default:
+					break;
+				}
+				pendingClear = ClearTarget::None;
+				ImGui::CloseCurrentPopup();
 			}
 			ImGui::SameLine();
-			if (ImGui::Button("ポイントライトを全部消す"))
+			if (ImGui::Button("やめる"))
 			{
-				pointLights_.clear();
-				pointLightNames_.clear();
-				lightCount_.pointLightCount = 0;
+				pendingClear = ClearTarget::None;
+				ImGui::CloseCurrentPopup();
 			}
-
-			// グラデーション設定
-			ImGui::SeparatorText("グラデーション");
-			if (ImGui::Button("グラデーション開始"))
-			{
-				// すべてのポイントライトにグラデーションを適用
-				for (const auto& name : pointLightNames_)
-				{
-					StartGradient(name, startPointLightColor_, endPointLightColor_, duration_, pEasingFunc_);
-				}
-			}
-			// 開始色
-			ImGui::ColorEdit4(KCE::EditorWidgets::Property("開始色"), &startPointLightColor_.x);
-			// 終了色
-			ImGui::ColorEdit4(KCE::EditorWidgets::Property("終了色"), &endPointLightColor_.x);
-
-			// 1つずつの設定は Hierarchy で選んで Inspector で直す
-			ImGui::EndTabItem();
+			ImGui::EndPopup();
 		}
 
-		/*--------------[ スポットライトタブ ]-----------------*/
-		if (ImGui::BeginTabItem("スポットライト"))
+		// 1つずつの設定は Hierarchy で選んで Inspector で直す
+		ImGui::TextDisabled("1本ずつの設定は Hierarchy で選んで Inspector で直す");
+		EndSection();
+	}
+
+	/*--------------[ 平行光源 ]-----------------*/
+	if (BeginSection("平行光源"))
+	{
+		SelectionItem directionalItem;
+		directionalItem.kind = SelectionKind::Light;
+		directionalItem.lightType = SelectionLightType::Directional;
+		DrawInspectorImGui(directionalItem);
+		EndSection();
+	}
+
+	/*--------------[ ライトの編集 ]-----------------*/
+	if (BeginSection("ライトの編集"))
+	{
+		// ここで選んだ1本を直す。Hierarchy の選択とは独立
+		static SelectionLightType editType = SelectionLightType::Point;
+		static std::string editName;
+
+		const auto drawPicker = [this](SelectionLightType type, const std::vector<std::string>& names, const char* label)
 		{
-			// リストオプション
-			ImGui::SeparatorText("一覧の操作");
-			ImGui::Text("SpotLight Count : %d", lightCount_.spotLightCount);
-			if (ImGui::Button("スポットライトを追加"))
+			ImGui::PushID(label);
+			ImGui::TextDisabled("%s", label);
+			for (const auto& name : names)
 			{
-				AddSpotLight("SpotLight" + std::to_string(spotLights_.size()));
-			}
-			ImGui::SameLine();
-			if (ImGui::Button("スポットライトを全部消す"))
-			{
-				spotLights_.clear();
-				spotLightNames_.clear();
-				lightCount_.spotLightCount = 0;
-			}
-
-			// グラデーション設定
-			ImGui::SeparatorText("グラデーション");
-
-			if (ImGui::Button("グラデーション開始"))
-			{
-				// すべてのスポットライトにグラデーションを適用
-				for (const auto& name : spotLightNames_)
+				ImGui::PushID(name.c_str());
+				const bool selected = (editType == type && editName == name);
+				if (ImGui::Selectable(name.c_str(), selected))
 				{
-					StartGradient(name, startSpotLightColor_, endSpotLightColor_, duration_, pEasingFunc_);
+					editType = type;
+					editName = name;
 				}
+				ImGui::PopID();
 			}
-			// 開始色
-			ImGui::ColorEdit4(KCE::EditorWidgets::Property("開始色"), &startSpotLightColor_.x);
-			// 終了色
-			ImGui::ColorEdit4(KCE::EditorWidgets::Property("終了色"), &endSpotLightColor_.x);
+			ImGui::PopID();
+		};
 
-			// 1つずつの設定は Hierarchy で選んで Inspector で直す
-			ImGui::EndTabItem();
+		ImGui::BeginChild("LightPicker", ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * 6.0f), true);
+		drawPicker(SelectionLightType::Point, pointLightNames_, "ポイントライト");
+		drawPicker(SelectionLightType::Spot, spotLightNames_, "スポットライト");
+		ImGui::EndChild();
+
+		if (!editName.empty())
+		{
+			SelectionItem item;
+			item.kind = SelectionKind::Light;
+			item.lightType = editType;
+			item.name = editName;
+			DrawInspectorImGui(item);
+		}
+		else
+		{
+			ImGui::TextDisabled("上の一覧からライトを選ぶ");
+		}
+		EndSection();
+	}
+
+	/*--------------[ グラデーション ]-----------------*/
+	if (BeginSection("グラデーション"))
+	{
+		// イージングの表。上の並びが選択肢の並びになる
+		struct EasingEntry
+		{
+			const char* name;
+			float (*func)(float);
+		};
+		static const EasingEntry kEasings[] = {
+			{ "EaseInSine", EaseInSine<float> },
+			{ "EaseOutSine", EaseOutSine<float> },
+			{ "EaseInOutSine", EaseInOutSine<float> },
+			{ "EaseInQuint", EaseInQuint<float> },
+			{ "EaseOutQuint", EaseOutQuint<float> },
+			{ "EaseInOutQuint", EaseInOutQuint<float> },
+			{ "EaseInCirc", EaseInCirc<float> },
+			{ "EaseOutCirc", EaseOutCirc<float> },
+			{ "EaseInOutCirc", EaseInOutCirc<float> },
+			{ "EaseInElastic", EaseInElastic<float> },
+			{ "EaseOutElastic", EaseOutElastic<float> },
+			{ "EaseInOutElastic", EaseInOutElastic<float> },
+			{ "EaseInExpo", EaseInExpo<float> },
+			{ "EaseOutQuad", EaseOutQuad<float> },
+			{ "EaseInOutQuart", EaseInOutQuart<float> },
+			{ "EaseInBack", EaseInBack<float> },
+			{ "EaseOutBack", EaseOutBack<float> },
+			{ "EaseInOutBack", EaseInOutBack<float> },
+			{ "EaseInBounce", EaseInBounce<float> },
+			{ "EaseOutBounce", EaseOutBounce<float> },
+			{ "EaseInOutBounce", EaseInOutBounce<float> },
+		};
+		constexpr int kEasingCount = static_cast<int>(sizeof(kEasings) / sizeof(kEasings[0]));
+
+		// 今の関数から選択番号を引く（static にしないので、他から変えられても表示がずれない）
+		int easingIndex = 0;
+		for (int i = 0; i < kEasingCount; ++i)
+		{
+			if (kEasings[i].func == pEasingFunc_)
+			{
+				easingIndex = i;
+				break;
+			}
 		}
 
-		ImGui::EndTabBar();
+		static int gradientTarget = 0; // 0: ポイント / 1: スポット
+		ImGui::Combo(Property("対象"), &gradientTarget, "ポイントライト\0スポットライト\0");
+		ImGui::DragFloat(Property("時間 (秒)"), &duration_, 0.1f, 0.0f, 10.0f);
+		if (ImGui::BeginCombo(Property("イージング関数"), kEasings[easingIndex].name))
+		{
+			for (int i = 0; i < kEasingCount; ++i)
+			{
+				if (ImGui::Selectable(kEasings[i].name, i == easingIndex))
+				{
+					pEasingFunc_ = kEasings[i].func;
+				}
+			}
+			ImGui::EndCombo();
+		}
+
+		const bool isPoint = (gradientTarget == 0);
+		Vector4& startColor = isPoint ? startPointLightColor_ : startSpotLightColor_;
+		Vector4& endColor = isPoint ? endPointLightColor_ : endSpotLightColor_;
+		ImGui::ColorEdit4(Property("開始色"), &startColor.x);
+		ImGui::ColorEdit4(Property("終了色"), &endColor.x);
+
+		// 対象の全ライトに適用する
+		if (ImGui::Button("グラデーション開始"))
+		{
+			const auto& names = isPoint ? pointLightNames_ : spotLightNames_;
+			for (const auto& name : names)
+			{
+				StartGradient(name, startColor, endColor, duration_, pEasingFunc_);
+			}
+		}
+		EndSection();
 	}
 #endif
 }
@@ -856,6 +930,26 @@ void LightManager::DrawHierarchyImGui()
 	ImGui::PopID();
 #endif
 }
+
+#ifdef USE_IMGUI
+namespace
+{
+// cos で持っている角度を、度で見せて直す。範囲は 0〜180 度
+void DragCosAngleAsDegrees(const char* label, float& cosValue)
+{
+	constexpr float kRadToDeg = 57.2957795f; // 180 / pi
+	constexpr float kMinDegrees = 0.0f;
+	constexpr float kMaxDegrees = 180.0f;
+	constexpr float kDragSpeed = 0.5f;
+	const float clamped = (std::min)(1.0f, (std::max)(-1.0f, cosValue));
+	float degrees = std::acos(clamped) * kRadToDeg;
+	if (ImGui::DragFloat(KCE::EditorWidgets::Property(label), &degrees, kDragSpeed, kMinDegrees, kMaxDegrees, "%.1f"))
+	{
+		cosValue = std::cos(degrees / kRadToDeg);
+	}
+}
+} // namespace
+#endif
 
 void LightManager::DrawInspectorImGui(const SelectionItem& item)
 {
@@ -909,9 +1003,9 @@ void LightManager::DrawInspectorImGui(const SelectionItem& item)
 		ImGui::DragFloat3(KCE::EditorWidgets::Property("向き"), &light.direction.x, 0.01f, -1.0f, 1.0f);
 		ImGui::DragFloat(KCE::EditorWidgets::Property("強さ"), &light.intensity, 0.1f, 0.0f,100.0f);
 		ImGui::DragFloat(KCE::EditorWidgets::Property("距離"), &light.distance, 0.1f, 0.0f,1000.0f);
-		ImGui::DragFloat(KCE::EditorWidgets::Property("角度 (cos)"), &light.cosAngle, 0.01f, -3.14f, 3.14f);
+		DragCosAngleAsDegrees("角度 (度)", light.cosAngle);
 		ImGui::DragFloat(KCE::EditorWidgets::Property("減衰"), &light.decay, 0.1f, 0.0f,10.0f);
-		ImGui::DragFloat(KCE::EditorWidgets::Property("減衰の開始角 (cos)"), &light.cosFalloffStart, 0.01f, -3.14f, 3.14f);
+		DragCosAngleAsDegrees("減衰の開始角 (度)", light.cosFalloffStart);
 		ImGui::Checkbox(KCE::EditorWidgets::Property("影を出す"), &it->second.shadowEnabled);
 		break;
 	}
