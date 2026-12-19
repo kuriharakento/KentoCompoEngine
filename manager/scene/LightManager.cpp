@@ -1,5 +1,6 @@
 #include "LightManager.h"
 #include "manager/editor/EditorWidgets.h"
+#include "level/LevelManager.h"
 
 #include <algorithm>
 #include <numbers>
@@ -532,6 +533,8 @@ void LightManager::RemovePointLight(const std::string& name)
 		return;
 	}
 	std::erase(pointLightNames_, name);
+	pointLightVPIndices_.erase(name);
+	levelManagedPointLights_.erase(name);
 }
 
 void LightManager::RemoveSpotLight(const std::string& name)
@@ -541,6 +544,84 @@ void LightManager::RemoveSpotLight(const std::string& name)
 		return;
 	}
 	std::erase(spotLightNames_, name);
+	spotLightVPIndices_.erase(name);
+	levelManagedSpotLights_.erase(name);
+}
+
+namespace
+{
+// 影行列バッファの番号のうち、使われていない一番小さい番号を返す。全部埋まっていれば maxCount
+uint32_t FindFreeShadowIndex(const std::unordered_map<std::string, uint32_t>& used, uint32_t maxCount)
+{
+	for (uint32_t i = 0; i < maxCount; ++i)
+	{
+		bool taken = false;
+		for (const auto& [name, index] : used)
+		{
+			if (index == i)
+			{
+				taken = true;
+				break;
+			}
+		}
+		if (!taken)
+		{
+			return i;
+		}
+	}
+	return maxCount;
+}
+} // namespace
+
+void LightManager::SetLevelManaged(const std::string& name, bool isSpot, bool managed)
+{
+	auto& set = isSpot ? levelManagedSpotLights_ : levelManagedPointLights_;
+	if (managed) { set.insert(name); }
+	else { set.erase(name); }
+}
+
+bool LightManager::IsLevelManaged(const std::string& name, bool isSpot) const
+{
+	return (isSpot ? levelManagedSpotLights_ : levelManagedPointLights_).contains(name);
+}
+
+bool LightManager::RenamePointLight(const std::string& oldName, const std::string& newName)
+{
+	if (newName.empty() || pointLights_.contains(newName))
+	{
+		return false;
+	}
+	auto node = pointLights_.extract(oldName);
+	if (node.empty())
+	{
+		return false;
+	}
+	node.key() = newName;
+	pointLights_.insert(std::move(node));
+	std::replace(pointLightNames_.begin(), pointLightNames_.end(), oldName, newName);
+	// 影行列の番号は名前で引くので、古い名前の分は空ける（次の更新で割り当て直す）
+	pointLightVPIndices_.erase(oldName);
+	if (levelManagedPointLights_.erase(oldName) > 0) { levelManagedPointLights_.insert(newName); }
+	return true;
+}
+
+bool LightManager::RenameSpotLight(const std::string& oldName, const std::string& newName)
+{
+	if (newName.empty() || spotLights_.contains(newName))
+	{
+		return false;
+	}
+	auto node = spotLights_.extract(oldName);
+	if (node.empty())
+	{
+		return false;
+	}
+	node.key() = newName;
+	spotLights_.insert(std::move(node));
+	std::replace(spotLightNames_.begin(), spotLightNames_.end(), oldName, newName);
+	spotLightVPIndices_.erase(oldName);
+	if (levelManagedSpotLights_.erase(oldName) > 0) { levelManagedSpotLights_.insert(newName); }
+	return true;
 }
 
 void LightManager::Clear()
@@ -552,6 +633,10 @@ void LightManager::Clear()
 	spotLightNames_.clear();
 	lightCount_.pointLightCount = 0;
 	lightCount_.spotLightCount = 0;
+	pointLightVPIndices_.clear();
+	spotLightVPIndices_.clear();
+	levelManagedPointLights_.clear();
+	levelManagedSpotLights_.clear();
 }
 
 void LightManager::StartGradient(const std::string& name, const Vector4& startColor, const Vector4& endColor, float duration, std::function<float(float)> easingFunction)
@@ -669,6 +754,20 @@ void LightManager::DrawImGui()
 	static ClearTarget pendingClear = ClearTarget::None;
 	constexpr const char* kClearPopupId = "ライトを消す##LightClear";
 
+	// Level の要素になっていないライトだけを消す
+	const auto clearUnmanaged = [this](bool isSpot)
+	{
+		auto& names = isSpot ? spotLightNames_ : pointLightNames_;
+		const std::vector<std::string> targets = names;
+		for (const auto& name : targets)
+		{
+			if (IsLevelManaged(name, isSpot)) { continue; }
+			if (isSpot) { RemoveSpotLight(name); }
+			else { RemovePointLight(name); }
+		}
+		(isSpot ? lightCount_.spotLightCount : lightCount_.pointLightCount) = static_cast<uint32_t>(names.size());
+	};
+
 	/*--------------[ デバッグ表示 ]-----------------*/
 	if (BeginSection("デバッグ表示"))
 	{
@@ -718,25 +817,17 @@ void LightManager::DrawImGui()
 			const char* targetName = pendingClear == ClearTarget::Point ? "ポイントライト"
 				: pendingClear == ClearTarget::Spot ? "スポットライト" : "ポイントとスポットのライト";
 			ImGui::Text("%sを全部消します。元に戻せません。", targetName);
+			ImGui::TextDisabled("Level の要素になっているライトは消さない");
 			if (ImGui::Button("消す"))
 			{
-				switch (pendingClear)
+				// Level の要素になっているライトは巻き込まない（要素が空洞になるため）
+				if (pendingClear == ClearTarget::Point || pendingClear == ClearTarget::All)
 				{
-				case ClearTarget::Point:
-					pointLights_.clear();
-					pointLightNames_.clear();
-					lightCount_.pointLightCount = 0;
-					break;
-				case ClearTarget::Spot:
-					spotLights_.clear();
-					spotLightNames_.clear();
-					lightCount_.spotLightCount = 0;
-					break;
-				case ClearTarget::All:
-					Clear();
-					break;
-				default:
-					break;
+					clearUnmanaged(false);
+				}
+				if (pendingClear == ClearTarget::Spot || pendingClear == ClearTarget::All)
+				{
+					clearUnmanaged(true);
 				}
 				pendingClear = ClearTarget::None;
 				ImGui::CloseCurrentPopup();
@@ -772,6 +863,16 @@ void LightManager::DrawImGui()
 		static SelectionLightType editType = SelectionLightType::Point;
 		static std::string editName;
 
+		// 消えた・名前が変わったライトを選んだままにしない
+		if (!editName.empty())
+		{
+			const auto& names = (editType == SelectionLightType::Spot) ? spotLightNames_ : pointLightNames_;
+			if (std::find(names.begin(), names.end(), editName) == names.end())
+			{
+				editName.clear();
+			}
+		}
+
 		const auto drawPicker = [this](SelectionLightType type, const std::vector<std::string>& names, const char* label)
 		{
 			ImGui::PushID(label);
@@ -780,7 +881,8 @@ void LightManager::DrawImGui()
 			{
 				ImGui::PushID(name.c_str());
 				const bool selected = (editType == type && editName == name);
-				if (ImGui::Selectable(name.c_str(), selected))
+				const std::string rowLabel = IsLevelManaged(name, type == SelectionLightType::Spot) ? name + "  [Level]" : name;
+				if (ImGui::Selectable(rowLabel.c_str(), selected))
 				{
 					editType = type;
 					editName = name;
@@ -806,6 +908,26 @@ void LightManager::DrawImGui()
 		else
 		{
 			ImGui::TextDisabled("上の一覧からライトを選ぶ");
+		}
+
+		// 選んだライトを、Level ウィンドウで開いているステージの要素にして、保存・読み込みできるようにする
+		static std::string adoptMessage;
+		const bool hasStage = KCE::LevelManager::HasInstance() && !KCE::LevelManager::GetInstance()->GetSelectedStageName().empty();
+		const bool alreadyManaged = !editName.empty() && IsLevelManaged(editName, editType == SelectionLightType::Spot);
+		ImGui::BeginDisabled(editName.empty() || !hasStage || alreadyManaged);
+		if (ImGui::Button("Level の要素として追加"))
+		{
+			const bool added = KCE::LevelManager::GetInstance()->AdoptLightAsElement(editName, editType == SelectionLightType::Spot);
+			adoptMessage = added ? "追加した: " + editName : "追加できなかった（同じ名前の要素がある、など）";
+		}
+		ImGui::EndDisabled();
+		if (!hasStage)
+		{
+			ImGui::TextDisabled("Level ウィンドウでステージを開くと押せる");
+		}
+		else if (!adoptMessage.empty())
+		{
+			ImGui::TextDisabled("%s", adoptMessage.c_str());
 		}
 		EndSection();
 	}
@@ -915,6 +1037,8 @@ void LightManager::DrawHierarchyImGui()
 	ImGui::PushID("Point");
 	for (const auto& name : pointLightNames_)
 	{
+		// Level の要素になっているライトは、Level 側の行だけに出す
+		if (levelManagedPointLights_.contains(name)) { continue; }
 		ImGui::PushID(name.c_str());
 		drawEntry(SelectionLightType::Point, name, name.c_str());
 		ImGui::PopID();
@@ -923,6 +1047,7 @@ void LightManager::DrawHierarchyImGui()
 	ImGui::PushID("Spot");
 	for (const auto& name : spotLightNames_)
 	{
+		if (levelManagedSpotLights_.contains(name)) { continue; }
 		ImGui::PushID(name.c_str());
 		drawEntry(SelectionLightType::Spot, name, name.c_str());
 		ImGui::PopID();
@@ -1611,7 +1736,7 @@ void LightManager::UpdateSpotLightShadowMatrix(const std::string& name, float ne
 	auto indexIt = spotLightVPIndices_.find(name);
 	if (indexIt == spotLightVPIndices_.end()) {
 		// 新しいインデックスを割り当て
-		uint32_t newIndex = static_cast<uint32_t>(spotLightVPIndices_.size());
+		uint32_t newIndex = FindFreeShadowIndex(spotLightVPIndices_, kMaxSpotLightShadows);
 		if (newIndex < kMaxSpotLightShadows) {
 			spotLightVPIndices_[name] = newIndex;
 			if (spotLightVPData_[newIndex]) {
@@ -1701,7 +1826,7 @@ void LightManager::UpdatePointLightShadowMatrix(const std::string& name, float n
 	auto indexIt = pointLightVPIndices_.find(name);
 	if (indexIt == pointLightVPIndices_.end()) {
 		// 新しいインデックスを割り当て
-		uint32_t newIndex = static_cast<uint32_t>(pointLightVPIndices_.size());
+		uint32_t newIndex = FindFreeShadowIndex(pointLightVPIndices_, kMaxPointLightShadows);
 		if (newIndex < kMaxPointLightShadows) {
 			pointLightVPIndices_[name] = newIndex;
 			for (uint32_t face = 0; face < 6; ++face) {

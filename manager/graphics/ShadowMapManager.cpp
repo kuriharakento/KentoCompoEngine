@@ -46,6 +46,11 @@ void ShadowMapManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManage
     // ディレクショナルライトシャドウマップを初期状態で無効化
     directionalLightShadowMap_.isEnabled = false;
     
+    // 毎フレームの更新で確保しないよう、預かりと空き枠の置き場は先に取っておく
+    constexpr size_t kRetiredReserve = 16;
+    retiredShadowMaps_.reserve(kRetiredReserve);
+    freeDsvSlots_.reserve(kMaxDSVCount);
+
     KCE::Logger::Log("ShadowMapManager initialized\n");
 
 #ifdef USE_IMGUI
@@ -375,6 +380,8 @@ void ShadowMapManager::Clear() {
 
 void ShadowMapManager::BeginFrame()
 {
+	// 外してから GPU が使い終わった分の枠を空ける
+	ProcessRetiredShadowMaps();
 	spotLightShadowRedrawCount_ = 0;
 }
 
@@ -451,11 +458,69 @@ void ShadowMapManager::RemoveSpotLightShadowMap(const std::string& name)
 	{
 		return;
 	}
-	srvManager_->Free(it->second.srvIndex);
+	// GPU がまだ使っているかもしれないので、リソースごと預かる。SRV と DSV の枠は完了後に空ける
+	RetiredShadowMap retired;
+	retired.depthBuffer = std::move(it->second.depthBuffer);
+	retired.srvIndex = it->second.srvIndex;
+	retired.dsvSlots[0] = GetDsvSlot(it->second.dsvHandle);
+	retired.dsvSlotCount = 1;
+	retired.fenceValue = dxCommon_->GetNextFenceValue();
+	retiredShadowMaps_.push_back(std::move(retired));
 	spotLightShadowMaps_.erase(it);
 	// 同じ名前でまた作ったとき、古い描画済みの印で描き直しを飛ばさないように
 	spotLightShadowCache_.erase(name);
 }
+
+void ShadowMapManager::RemovePointLightShadowMap(const std::string& name)
+{
+	auto it = pointLightShadowMaps_.find(name);
+	if (it == pointLightShadowMaps_.end())
+	{
+		return;
+	}
+	RetiredShadowMap retired;
+	retired.depthBuffer = std::move(it->second.depthBuffer);
+	retired.srvIndex = it->second.srvIndex;
+	// キューブマップは 6 面ぶんの DSV を使っている
+	constexpr uint32_t kCubeFaceCount = 6;
+	for (uint32_t i = 0; i < kCubeFaceCount; ++i)
+	{
+		retired.dsvSlots[i] = GetDsvSlot(it->second.dsvHandles[i]);
+	}
+	retired.dsvSlotCount = kCubeFaceCount;
+	retired.fenceValue = dxCommon_->GetNextFenceValue();
+	retiredShadowMaps_.push_back(std::move(retired));
+	pointLightShadowMaps_.erase(it);
+}
+
+uint32_t ShadowMapManager::GetDsvSlot(const D3D12_CPU_DESCRIPTOR_HANDLE& handle) const
+{
+	const SIZE_T start = dsvDescriptorHeap_->GetCPUDescriptorHandleForHeapStart().ptr;
+	return static_cast<uint32_t>((handle.ptr - start) / dsvDescriptorSize_);
+}
+
+void ShadowMapManager::ProcessRetiredShadowMaps()
+{
+	if (retiredShadowMaps_.empty())
+	{
+		return;
+	}
+	const uint64_t completedFence = dxCommon_->GetCompletedFenceValue();
+	std::erase_if(retiredShadowMaps_, [this, completedFence](RetiredShadowMap& retired)
+	{
+		if (retired.fenceValue > completedFence)
+		{
+			return false;
+		}
+		srvManager_->Free(retired.srvIndex);
+		for (uint32_t i = 0; i < retired.dsvSlotCount; ++i)
+		{
+			freeDsvSlots_.push_back(retired.dsvSlots[i]);
+		}
+		return true;
+	});
+}
+
 
 bool ShadowMapManager::HasPointLightShadowMap(const std::string& name) const {
     return pointLightShadowMaps_.find(name) != pointLightShadowMaps_.end();
@@ -498,8 +563,20 @@ Microsoft::WRL::ComPtr<ID3D12Resource> ShadowMapManager::CreateDepthBuffer(uint3
 }
 
 D3D12_CPU_DESCRIPTOR_HANDLE ShadowMapManager::CreateDSV(ID3D12Resource* resource, uint32_t arraySlice) {
+    // 空いた枠があれば先に使い回す
+    uint32_t slot = 0;
+    if (!freeDsvSlots_.empty())
+    {
+        slot = freeDsvSlots_.back();
+        freeDsvSlots_.pop_back();
+    }
+    else
+    {
+        slot = dsvIndex_++;
+    }
+    assert(slot < kMaxDSVCount);
     D3D12_CPU_DESCRIPTOR_HANDLE handle = dsvDescriptorHeap_->GetCPUDescriptorHandleForHeapStart();
-    handle.ptr += dsvDescriptorSize_ * dsvIndex_;
+    handle.ptr += dsvDescriptorSize_ * slot;
     
     D3D12_DEPTH_STENCIL_VIEW_DESC dsvDesc = {};
     dsvDesc.Format = DXGI_FORMAT_D32_FLOAT;
@@ -519,7 +596,6 @@ D3D12_CPU_DESCRIPTOR_HANDLE ShadowMapManager::CreateDSV(ID3D12Resource* resource
     
     dxCommon_->GetDevice()->CreateDepthStencilView(resource, &dsvDesc, handle);
     
-    dsvIndex_++;
     return handle;
 }
 

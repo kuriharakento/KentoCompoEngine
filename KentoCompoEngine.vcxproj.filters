@@ -840,6 +840,9 @@
     <ClCompile Include="level\MonitorElement.cpp">
       <Filter>level</Filter>
     </ClCompile>
+    <ClCompile Include="level\LightElement.cpp">
+      <Filter>level</Filter>
+    </ClCompile>
     <ClCompile Include="level\ModelElement.cpp">
       <Filter>level</Filter>
     </ClCompile>
@@ -1755,6 +1758,9 @@
       <Filter>level</Filter>
     </ClInclude>
     <ClInclude Include="level\MonitorElement.h">
+      <Filter>level</Filter>
+    </ClInclude>
+    <ClInclude Include="level\LightElement.h">
       <Filter>level</Filter>
     </ClInclude>
     <ClInclude Include="level\ModelElement.h">

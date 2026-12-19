@@ -65,6 +65,18 @@ public:
 
 	~LevelManager() = default;
 
+#ifdef USE_IMGUI
+	/**
+	 * @brief LightManager に既にあるライトを、Level ウィンドウで選んでいるステージの要素にする
+	 * @param name ライトの名前
+	 * @param isSpot スポットなら真、ポイントなら偽
+	 * @return 足せたら真。ステージが無い・同じ名前の要素がある・ライトが無いなら偽
+	 */
+	bool AdoptLightAsElement(const std::string& name, bool isSpot);
+	/** @return Level ウィンドウで選んでいるステージの名前。読み込み済みが無ければ空 */
+	std::string GetSelectedStageName() const;
+#endif
+
 private:
 	static std::unique_ptr<LevelManager> instance_;
 	friend std::unique_ptr<LevelManager> std::make_unique<LevelManager>();

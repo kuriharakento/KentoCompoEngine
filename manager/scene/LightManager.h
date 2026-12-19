@@ -1,5 +1,6 @@
 #pragma once
 #include <unordered_map>
+#include <unordered_set>
 #include <string>
 
 // light
@@ -91,6 +92,29 @@ public:
 	 * @details シャドウマップは ShadowMapManager が持つので、ShadowMapManager::RemoveSpotLightShadowMap も呼ぶ
 	 */
 	void RemoveSpotLight(const std::string& name);
+
+	/**
+	 * @brief ポイントライトの名前を変える
+	 * @param oldName 今の名前
+	 * @param newName 新しい名前。同じ種類の中で重複していないこと
+	 * @return 変えられたら真。元が無い・新しい名前が使用中・空なら偽
+	 */
+	bool RenamePointLight(const std::string& oldName, const std::string& newName);
+
+	/**
+	 * @brief スポットライトの名前を変える
+	 * @details 影のマップは名前で引くので、古い名前の分は ShadowMapManager 側で外す（要るなら作り直される）
+	 * @return 変えられたら真。元が無い・新しい名前が使用中・空なら偽
+	 */
+	bool RenameSpotLight(const std::string& oldName, const std::string& newName);
+
+	/**
+	 * @brief ライトを Level の要素が持っている印を付ける・外す
+	 * @details 印の付いたライトは、Hierarchy の「ライト」区画と Settings の「全部消す」の対象から外す（Level 側が持ち主）
+	 */
+	void SetLevelManaged(const std::string& name, bool isSpot, bool managed);
+	/** @return Level の要素が持っているライトなら真 */
+	bool IsLevelManaged(const std::string& name, bool isSpot) const;
 
 	/**
 	 * @brief 全ライトの削除
@@ -636,6 +660,9 @@ private:
 	static constexpr uint32_t kMaxSpotLightShadows = 8;
 	Microsoft::WRL::ComPtr<ID3D12Resource> spotLightVPResources_[kMaxSpotLightShadows];
 	Matrix4x4* spotLightVPData_[kMaxSpotLightShadows] = {};
+	// Level の要素が持っているライトの名前（種類ごと）
+	std::unordered_set<std::string> levelManagedPointLights_;
+	std::unordered_set<std::string> levelManagedSpotLights_;
 	std::unordered_map<std::string, uint32_t> spotLightVPIndices_; // ライト名 -> バッファインデックス
 
 	// ポイントライト用シャドウ行列バッファ（シャドウパス用、最大2つ×6面）

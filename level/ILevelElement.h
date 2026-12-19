@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -131,5 +132,16 @@ struct LevelElementType
 	std::function<std::unique_ptr<ILevelElement>(const nlohmann::json& entry, const SceneContext& context)> create;
 	//! エディタで新規に作るときの初期状態。エディタが無いビルドでは空でよい
 	std::function<std::unique_ptr<ILevelElement>(const std::string& name, const SceneContext& context)> createDefault;
+	/**
+	 * @brief 「追加」に、createDefault とは別の候補を足したいときの一覧（任意）。例: ライトのスポット
+	 * @details 空なら何も足さない。ラベルは「〜を追加」の「〜」の部分
+	 */
+	struct AddVariant
+	{
+		std::string displayName;
+		std::string defaultName;
+		std::function<std::unique_ptr<ILevelElement>(const std::string& name, const SceneContext& context)> createDefault;
+	};
+	std::vector<AddVariant> addVariants;
 };
 } // namespace KCE

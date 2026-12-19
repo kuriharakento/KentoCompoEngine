@@ -219,6 +219,7 @@
     <ClCompile Include="sequencer\track\TextTrack.cpp" />
     <ClCompile Include="sequencer\track\TransformTrack.cpp" />
     <ClCompile Include="level\CameraElement.cpp" />
+    <ClCompile Include="level\LightElement.cpp" />
     <ClCompile Include="level\ModelElement.cpp" />
     <ClCompile Include="level\MonitorElement.cpp" />
     <ClCompile Include="level\Level.cpp" />
@@ -531,6 +532,7 @@
     <ClInclude Include="sequencer\core\CurveChannel.h" />
     <ClInclude Include="level\CameraElement.h" />
     <ClInclude Include="level\ILevelElement.h" />
+    <ClInclude Include="level\LightElement.h" />
     <ClInclude Include="level\ModelElement.h" />
     <ClInclude Include="level\MonitorElement.h" />
     <ClInclude Include="level\Level.h" />

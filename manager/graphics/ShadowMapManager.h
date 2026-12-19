@@ -1,5 +1,6 @@
 #pragma once
 #include <unordered_map>
+#include <vector>
 #include <string>
 #include <cstdint>
 #include <wrl.h>
@@ -186,6 +187,13 @@ public: // ゲッター
     void RemoveSpotLightShadowMap(const std::string& name);
 
     /**
+     * @brief ポイントライトのシャドウマップを外す
+     * @param name ライトの名前。無ければ何もしない
+     * @details リソースは GPU の描画が終わるまで預かり、終わってから SRV と DSV の枠を空ける
+     */
+    void RemovePointLightShadowMap(const std::string& name);
+
+    /**
      * @brief ポイントライトシャドウマップが存在するか
      * @param name ライトの名前
      * @return 存在する場合true
@@ -249,8 +257,28 @@ private:
     // DSVディスクリプタサイズ
     uint32_t dsvDescriptorSize_ = 0;
 
-    // 次に使用するDSVインデックス
+    // 次に使用するDSVインデックス（空き枠が無いときだけ進める）
     uint32_t dsvIndex_ = 0;
+
+    // 外されて空いたDSVの枠。次の CreateDSV が先に使う
+    std::vector<uint32_t> freeDsvSlots_;
+
+    // 外したシャドウマップの預かり。GPU が使い終わってから SRV / DSV の枠を空ける
+    struct RetiredShadowMap
+    {
+        Microsoft::WRL::ComPtr<ID3D12Resource> depthBuffer;
+        uint32_t srvIndex = 0;
+        uint32_t dsvSlots[6] = {};
+        uint32_t dsvSlotCount = 0;
+        // これ以上のフェンス値が完了したら捨てられる
+        uint64_t fenceValue = 0;
+    };
+    std::vector<RetiredShadowMap> retiredShadowMaps_;
+
+    /** @brief DSV ハンドルが指す枠の番号を返す */
+    uint32_t GetDsvSlot(const D3D12_CPU_DESCRIPTOR_HANDLE& handle) const;
+    /** @brief GPU が使い終わった預かり分を捨てて、枠を空ける */
+    void ProcessRetiredShadowMaps();
 
     // ディレクショナルライト用シャドウマップ
     ShadowMap directionalLightShadowMap_;

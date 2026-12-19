@@ -9,6 +9,7 @@
 #include "base/Logger.h"
 #include "manager/editor/DebugUIManager.h"
 #include "level/CameraElement.h"
+#include "level/LightElement.h"
 #include "level/ModelElement.h"
 #include "level/SpriteElement.h"
 #include "level/MonitorElement.h"
@@ -50,6 +51,7 @@ void LevelManager::Initialize(const SceneContext& context)
 	RegisterElementType(SpriteElement::MakeType());
 	// カメラは、モニターなど映す側より先に登録する
 	RegisterElementType(CameraElement::MakeType());
+	RegisterElementType(LightElement::MakeType());
 	// モニターは、映すカメラより後に登録する
 	RegisterElementType(MonitorElement::MakeType());
 #ifdef USE_IMGUI
@@ -88,6 +90,29 @@ void LevelManager::Initialize(const SceneContext& context)
 	}
 #endif
 }
+
+#ifdef USE_IMGUI
+std::string LevelManager::GetSelectedStageName() const
+{
+	return Find(selectedStageName_) ? selectedStageName_ : std::string();
+}
+
+bool LevelManager::AdoptLightAsElement(const std::string& name, bool isSpot)
+{
+	Level* stage = Find(selectedStageName_);
+	if (!stage)
+	{
+		return false;
+	}
+	std::unique_ptr<ILevelElement> element = LightElement::Adopt(name, isSpot ? LightElement::Kind::Spot : LightElement::Kind::Point, context_.lightManager, context_.shadowMapManager);
+	if (!element || !stage->Add(element))
+	{
+		return false;
+	}
+	dirtyCheckRequested_ = true;
+	return true;
+}
+#endif
 
 void LevelManager::Finalize()
 {
@@ -475,6 +500,21 @@ void LevelManager::DrawStageBodyImGui(Level& stage)
 				auto element = type.createDefault(MakeUniqueName(stage, type.defaultName.empty() ? type.key : type.defaultName), context_);
 				stage.Add(element);
 				dirtyCheckRequested_ = true;
+			}
+			// 同じ種類の別の候補（ライトのスポットなど）
+			for (const LevelElementType::AddVariant& variant : type.addVariants)
+			{
+				if (!variant.createDefault)
+				{
+					continue;
+				}
+				const std::string variantLabel = variant.displayName + "を追加";
+				if (ImGui::MenuItem(variantLabel.c_str()))
+				{
+					auto element = variant.createDefault(MakeUniqueName(stage, variant.defaultName.empty() ? type.key : variant.defaultName), context_);
+					stage.Add(element);
+					dirtyCheckRequested_ = true;
+				}
 			}
 		}
 		ImGui::Separator();
