@@ -1,7 +1,10 @@
 #pragma once
 #include "base/GraphicsTypes.h"
+#include "base/ShakeProfile.h"
 #include "base/WinApp.h"
 #include "math/Quaternion.h"
+#include "time/ClockId.h"
+#include <array>
 #include <d3d12.h>
 #include <wrl/client.h>
 
@@ -163,11 +166,22 @@ public:
 
 public:
 	/**
-	 * @brief シェイクを開始
-	 * @param intensity シェイクの強度
+	 * @brief シェイクを開始（位置だけ・簡易版）
+	 * @details 昔からの口。ShakeProfile の初期値に強度と時間だけ入れて流す。
+	 * @param intensity シェイクの強度（m）
 	 * @param duration シェイクの継続時間（秒）
 	 */
 	void StartShake(float intensity, float duration);
+
+	/**
+	 * @brief シェイクを開始（調整値つき）
+	 * @details 同時に kMaxShakeSlots 個まで重ねられる。満杯のときは一番弱い枠と比べて、
+	 *          新しいほうが強ければ置き換え、弱ければ捨てる。
+	 *          時計は開始時に1回だけ名前から探す（見つからなければ Real）。
+	 * @param profile 調整値
+	 * @param direction 殴った向き。profile.directionBias が 0 より大きいときだけ使う。ゼロベクトルなら無視
+	 */
+	void StartShake(const ShakeProfile& profile, const Vector3& direction = { 0.0f, 0.0f, 0.0f });
 
 	/**
 	 * @brief 一時的なFOVズームを開始
@@ -219,14 +233,39 @@ private:
 	// ファークリップ距離
 	float farClip_ = 100.0f;
 
-	// シェイクによるオフセット
+	// シェイク1回分の状態
+	struct ShakeSlot
+	{
+		bool active = false;
+		// 進んだ時間（秒）。slot.clock の時間で進める
+		float elapsed = 0.0f;
+		float duration = 0.0f;
+		float positionIntensity = 0.0f;
+		float rotationIntensity = 0.0f;
+		float frequency = 0.0f;
+		ShakeFalloff falloff = ShakeFalloff::Linear;
+		float directionBias = 0.0f;
+		// 正規化済みの向き。ゼロなら向きなし
+		Vector3 direction = { 0.0f, 0.0f, 0.0f };
+		ClockId clock;
+		// ノイズの種。シェイクごとにずらして毎回違う揺れにする
+		uint32_t seed = 0;
+	};
+
+	/**
+	 * @brief 全部の枠を進めて、位置と回転のオフセットを合計する
+	 */
+	void UpdateShake();
+
+	// 同時に持てるシェイクの数。固定長なので毎フレームも開始時も確保しない
+	static constexpr size_t kMaxShakeSlots = 4;
+	std::array<ShakeSlot, kMaxShakeSlots> shakeSlots_;
+	// 次のシェイクに渡す種のカウンタ
+	uint32_t shakeSeedCounter_ = 0;
+	// シェイクによる位置のオフセット（合計）
 	Vector3 shakeOffset_ = { 0.0f, 0.0f, 0.0f };
-	// シェイクの持続時間
-	float shakeDuration_ = 0.0f;
-	// シェイクの残り時間
-	float shakeTimer_ = 0.0f;
-	// シェイクの強度
-	float shakeIntensity_ = 0.0f;
+	// シェイクによる回転のオフセット（合計、ラジアンのオイラー角）
+	Vector3 shakeRotateOffset_ = { 0.0f, 0.0f, 0.0f };
 
 	// 一時的なFOVズーム用オフセット
 	float zoomFovOffset_ = 0.0f;
