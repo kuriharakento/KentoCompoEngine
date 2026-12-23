@@ -8,6 +8,30 @@
 
 namespace KCE
 {
+namespace
+{
+/**
+ * @brief クリップの時刻を進める。
+ * @return まだ続くなら true。ループしないクリップが終わったら false
+ */
+bool AdvanceClipTime(const AnimationClip& clip, bool isLooping, float deltaTime, float& time)
+{
+	time += deltaTime;
+	if (time < clip.duration)
+	{
+		return true;
+	}
+	// 長さ0のクリップで割ると壊れるので、その場に留める
+	if (isLooping && clip.duration > 0.0f)
+	{
+		time = std::fmod(time, clip.duration);
+		return true;
+	}
+	time = clip.duration;
+	return isLooping;
+}
+} // namespace
+
 void Animator::Initialize(const Skeleton* skeleton)
 {
 	skeleton_ = skeleton;
@@ -19,6 +43,9 @@ void Animator::Initialize(const Skeleton* skeleton)
 		localPose_.globalBoneMatrices.resize(boneCount);
 		localPose_.finalBoneMatrices.resize(boneCount);
 		localPose_.computedBones.resize(boneCount);
+		// 切り替えの最中に確保が走らないよう、先に用意しておく
+		localPose_.layerTransforms.reserve(boneCount);
+		localPose_.blendedTransforms.reserve(boneCount);
 
 		// 初期化：単位行列
 		for (size_t i = 0; i < boneCount; ++i)
@@ -36,31 +63,22 @@ void Animator::Initialize(const Skeleton* skeleton)
 	currentTime_ = 0.0f;
 	isPlaying_ = false;
 	sharedPose_ = nullptr;
+	ClearFade();
 }
 
 void Animator::Update(float deltaTime)
 {
-	if (!isPlaying_ || !currentClip_ || !skeleton_)
+	// 短いクリップが先に終わっても、切り替えは最後まで進める
+	if ((!isPlaying_ && !IsFading()) || !currentClip_ || !skeleton_)
 	{
 		return;
 	}
 
-	// 時間を進める
-	currentTime_ += deltaTime * playbackSpeed_;
-
-	// ループ処理
-	if (currentTime_ >= currentClip_->duration)
+	if (isPlaying_)
 	{
-		if (isLooping_)
-		{
-			currentTime_ = std::fmod(currentTime_, currentClip_->duration);
-		}
-		else
-		{
-			currentTime_ = currentClip_->duration;
-			isPlaying_ = false;
-		}
+		isPlaying_ = AdvanceClipTime(*currentClip_, isLooping_, deltaTime * playbackSpeed_, currentTime_);
 	}
+	UpdateFade(deltaTime);
 
 	// 終了したポーズは次のフレーム以降も残すため、Animator 自身の領域へ計算する
 	CalculateBoneTransforms(isPlaying_);
@@ -72,17 +90,31 @@ void Animator::Seek(float time)
 	{
 		return;
 	}
+	ClearFade();
 	currentTime_ = std::clamp(time, 0.0f, currentClip_->duration);
 	// 共有ポーズは時刻を丸めるので、スクラブでは自分の領域へ正確に計算する
 	CalculateBoneTransforms(false);
 }
 
-void Animator::PlayAnimation(const AnimationClip* clip, bool loop)
+void Animator::PlayAnimation(const AnimationClip* clip, bool loop, float fadeSec)
 {
 	// 既に同じアニメーションを再生中の場合はリセットしない
 	if (currentClip_ == clip && isPlaying_ && isLooping_ == loop)
 	{
 		return;
+	}
+	RestartAnimation(clip, loop, fadeSec);
+}
+
+void Animator::RestartAnimation(const AnimationClip* clip, bool loop, float fadeSec)
+{
+	if (clip && currentClip_ && fadeSec > 0.0f)
+	{
+		BeginFade(fadeSec);
+	}
+	else
+	{
+		ClearFade();
 	}
 
 	currentClip_ = clip;
@@ -96,8 +128,97 @@ void Animator::PlayAnimation(const AnimationClip* clip, bool loop)
 	}
 }
 
+void Animator::BeginFade(float fadeSec)
+{
+	// 切り替えの途中で割り込まれたら、今見えている重みをそのまま引き継ぐ。姿勢が飛ばない
+	const float currentWeight = GetFadeRatio();
+	for (uint32_t i = 0; i < fadingLayerCount_; ++i)
+	{
+		fadingLayers_[i].startWeight *= 1.0f - currentWeight;
+	}
+
+	// まだ見えていない動きは残さない。同じフレームに2回切り替えたときに起きる
+	if (currentWeight > 0.0f)
+	{
+		uint32_t destination = fadingLayerCount_;
+		if (fadingLayerCount_ < kMaxFadingLayers)
+		{
+			++fadingLayerCount_;
+		}
+		else
+		{
+			// 枠が足りなければ、一番薄いものを捨てる
+			destination = 0;
+			for (uint32_t i = 1; i < kMaxFadingLayers; ++i)
+			{
+				if (fadingLayers_[i].startWeight < fadingLayers_[destination].startWeight)
+				{
+					destination = i;
+				}
+			}
+		}
+		fadingLayers_[destination] = {
+			currentClip_, currentTime_, isPlaying_ ? playbackSpeed_ : 0.0f, isLooping_, currentWeight
+		};
+	}
+
+	// 捨てた分だけ合計が減るので、1に戻しておく
+	float totalWeight = 0.0f;
+	for (uint32_t i = 0; i < fadingLayerCount_; ++i)
+	{
+		totalWeight += fadingLayers_[i].startWeight;
+	}
+	if (totalWeight <= 0.0f)
+	{
+		ClearFade();
+		return;
+	}
+	for (uint32_t i = 0; i < fadingLayerCount_; ++i)
+	{
+		fadingLayers_[i].startWeight /= totalWeight;
+	}
+	fadeDuration_ = fadeSec;
+	fadeElapsed_ = 0.0f;
+}
+
+void Animator::UpdateFade(float deltaTime)
+{
+	if (!IsFading())
+	{
+		return;
+	}
+	fadeElapsed_ += deltaTime;
+	if (fadeElapsed_ >= fadeDuration_)
+	{
+		ClearFade();
+		return;
+	}
+	for (uint32_t i = 0; i < fadingLayerCount_; ++i)
+	{
+		FadingLayer& layer = fadingLayers_[i];
+		AdvanceClipTime(*layer.clip, layer.isLooping, deltaTime * layer.playbackSpeed, layer.time);
+	}
+}
+
+void Animator::ClearFade()
+{
+	fadingLayerCount_ = 0;
+	fadeDuration_ = 0.0f;
+	fadeElapsed_ = 0.0f;
+}
+
+float Animator::GetFadeRatio() const
+{
+	if (!IsFading())
+	{
+		return 1.0f;
+	}
+	return std::clamp(fadeElapsed_ / fadeDuration_, 0.0f, 1.0f);
+}
+
 void Animator::StopAnimation()
 {
+	ClearFade();
 	isPlaying_ = false;
 	currentTime_ = 0.0f;
 
@@ -168,7 +289,8 @@ void Animator::CalculateBoneTransforms(bool allowSharing)
 	}
 
 	AnimationPoseCache& cache = AnimationPoseCache::GetInstance();
-	if (poseSharingEnabled_ && allowSharing)
+	// 切り替え中のポーズはほぼ誰とも一致しない。キャッシュの枠を増やすだけなので共有しない
+	if (poseSharingEnabled_ && allowSharing && !IsFading())
 	{
 		const AnimationPoseKey key = MakePoseKey(true);
 		const uint64_t frame = TimeManager::GetInstance().GetFrameCount();
@@ -189,8 +311,14 @@ AnimationPoseKey Animator::MakePoseKey(bool quantizeTime) const
 	}
 	AnimationPoseKey key;
 	key.skeleton = skeleton_;
-	key.layerCount = 1;
-	key.layers[0] = { currentClip_, sampleTime, 1.0f };
+	const float currentWeight = GetFadeRatio();
+	key.layerCount = 1 + fadingLayerCount_;
+	key.layers[0] = { currentClip_, sampleTime, currentWeight };
+	for (uint32_t i = 0; i < fadingLayerCount_; ++i)
+	{
+		const FadingLayer& layer = fadingLayers_[i];
+		key.layers[i + 1] = { layer.clip, layer.time, layer.startWeight * (1.0f - currentWeight) };
+	}
 	return key;
 }
 

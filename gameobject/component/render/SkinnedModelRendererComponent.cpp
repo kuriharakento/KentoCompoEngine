@@ -186,11 +186,18 @@ void SkinnedModelRendererComponent::SetModel(const std::string& modelName)
 	ApplySettings();
 }
 
-void SkinnedModelRendererComponent::SetAnimation(const std::string& animationName, bool loop)
+void SkinnedModelRendererComponent::SetAnimation(const std::string& animationName, bool loop, float fadeSec)
 {
 	animationName_ = animationName;
 	loop_ = loop;
+	pendingFadeSec_ = fadeSec;
 	ApplySettings();
+}
+
+void SkinnedModelRendererComponent::RestartAnimation(const std::string& animationName, bool loop, float fadeSec)
+{
+	restartRequested_ = true;
+	SetAnimation(animationName, loop, fadeSec);
 }
 
 void SkinnedModelRendererComponent::SetSpeed(float speed)
@@ -241,21 +248,28 @@ void SkinnedModelRendererComponent::ApplySettings()
 		skinned_->SetOutlineStrength(outlineStrength_);
 		appliedOutlineStrength_ = outlineStrength_;
 	}
-	if (modelChanged || appliedAnimationName_ != animationName_ || appliedLoop_ != loop_)
+	if (modelChanged || restartRequested_ || appliedAnimationName_ != animationName_ || appliedLoop_ != loop_)
 	{
 		if (animationName_.empty())
 		{
 			skinned_->StopAnimation();
 		}
+		else if (restartRequested_)
+		{
+			skinned_->RestartAnimation(animationName_, loop_, pendingFadeSec_);
+		}
 		else
 		{
-			skinned_->PlayAnimation(animationName_, loop_);
+			skinned_->PlayAnimation(animationName_, loop_, pendingFadeSec_);
 		}
 		appliedAnimationName_ = animationName_;
 		appliedLoop_ = loop_;
 		// 再生の作り直しで速度が戻るので、入れ直す
 		appliedSpeed_ = -1.0f;
 	}
+	// 後からインスペクタで変えたときに、古い指定が効かないように戻しておく
+	pendingFadeSec_ = 0.0f;
+	restartRequested_ = false;
 	if (appliedSpeed_ != speed_)
 	{
 		skinned_->GetAnimator()->SetPlaybackSpeed(speed_);
