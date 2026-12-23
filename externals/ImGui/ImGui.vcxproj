@@ -160,6 +160,8 @@
     <ClInclude Include="imstb_truetype.h" />
     <ClInclude Include="..\ImGuizmo\ImGuizmo.h" />
     <ClInclude Include="..\ImGuizmo\ImZoomSlider.h" />
+    <ClInclude Include="..\imnodes\imnodes.h" />
+    <ClInclude Include="..\imnodes\imnodes_internal.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="imgui.cpp" />
@@ -170,6 +172,9 @@
     <ClCompile Include="imgui_tables.cpp" />
     <ClCompile Include="imgui_widgets.cpp" />
     <ClCompile Include="..\ImGuizmo\ImGuizmo.cpp" />
+    <ClCompile Include="..\imnodes\imnodes.cpp">
+      <PreprocessorDefinitions>IMGUI_DEFINE_MATH_OPERATORS=;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Text Include="LICENSE.txt" />
