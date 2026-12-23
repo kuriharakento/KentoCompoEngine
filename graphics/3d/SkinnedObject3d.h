@@ -92,15 +92,25 @@ public: // アニメーション関連
 	 * @brief アニメーションの再生
 	 * @param animationIndex アニメーションインデックス
 	 * @param loop ループ再生するか
+	 * @param fadeSec 今の動きから何秒かけて移るか。0以下ならすぐ切り替える
 	 */
-	void PlayAnimation(uint32_t animationIndex, bool loop = true);
+	void PlayAnimation(uint32_t animationIndex, bool loop = true, float fadeSec = 0.0f);
 
 	/**
 	 * @brief アニメーション名で再生
 	 * @param animationName アニメーション名
 	 * @param loop ループ再生するか
+	 * @param fadeSec 今の動きから何秒かけて移るか。0以下ならすぐ切り替える
 	 */
-	void PlayAnimation(const std::string& animationName, bool loop = true);
+	void PlayAnimation(const std::string& animationName, bool loop = true, float fadeSec = 0.0f);
+
+	/**
+	 * @brief アニメーション名で、再生中でも頭から出し直す
+	 * @param animationName アニメーション名
+	 * @param loop ループ再生するか
+	 * @param fadeSec 今の動きから何秒かけて移るか。0以下ならすぐ切り替える
+	 */
+	void RestartAnimation(const std::string& animationName, bool loop = true, float fadeSec = 0.0f);
 
 	/**
 	 * @brief アニメーションの停止

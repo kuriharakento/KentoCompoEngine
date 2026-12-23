@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "base/GraphicsTypes.h"
+#include "math/Quaternion.h"
 
 namespace KCE
 {
@@ -27,6 +28,14 @@ struct AnimationPoseKey
 	uint32_t layerCount = 0;
 };
 
+/** @brief 1本の骨のローカル姿勢。行列のままだと混ぜられないので、位置・回転・拡縮に分けて持つ */
+struct AnimationBoneTransform
+{
+	Vector3 position = { 0.0f, 0.0f, 0.0f };
+	Quaternion rotation = Quaternion::Identity();
+	Vector3 scale = { 1.0f, 1.0f, 1.0f };
+};
+
 /** @brief 1時点のスケルトン計算結果と、計算に使う再利用領域 */
 struct AnimationPose
 {
@@ -34,6 +43,9 @@ struct AnimationPose
 	std::vector<Matrix4x4> globalBoneMatrices;
 	std::vector<Matrix4x4> finalBoneMatrices;
 	std::vector<uint8_t> computedBones;
+	// レイヤーを混ぜるときだけ使う作業領域
+	std::vector<AnimationBoneTransform> layerTransforms;
+	std::vector<AnimationBoneTransform> blendedTransforms;
 };
 
 /**
@@ -52,7 +64,10 @@ public:
 	 */
 	const AnimationPose& FindOrCreate(const AnimationPoseKey& key, uint64_t frameNumber);
 
-	/** @brief キャッシュを使わず、指定領域へポーズを計算する */
+	/**
+	 * @brief キャッシュを使わず、指定領域へポーズを計算する。
+	 * @details レイヤーが2枚以上なら、重みの比で混ぜる。重みの合計は1でなくてもいい。
+	 */
 	void Evaluate(const AnimationPoseKey& key, AnimationPose& destination) const;
 
 	/** @brief 現在フレームに実行したポーズ計算の回数 */

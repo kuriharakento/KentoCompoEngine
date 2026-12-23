@@ -43,8 +43,21 @@ public:
 	void SetModel(const std::string& modelName);
 	const std::string& GetModelName() const { return modelName_; }
 
-	/** @brief 再生するアニメーションをクリップ名で設定する。空なら停止 */
-	void SetAnimation(const std::string& animationName, bool loop = true);
+	/**
+	 * @brief 再生するアニメーションをクリップ名で設定する。空なら停止
+	 * @param animationName クリップ名
+	 * @param loop ループ再生するか
+	 * @param fadeSec 今の動きから何秒かけて移るか。0以下ならすぐ切り替える
+	 */
+	void SetAnimation(const std::string& animationName, bool loop = true, float fadeSec = 0.0f);
+
+	/**
+	 * @brief 同じアニメーションの再生中でも、頭から出し直す。連続の被弾や回避に使う
+	 * @param animationName クリップ名
+	 * @param loop ループ再生するか
+	 * @param fadeSec 今の動きから何秒かけて移るか。0以下ならすぐ切り替える
+	 */
+	void RestartAnimation(const std::string& animationName, bool loop = false, float fadeSec = 0.0f);
 	const std::string& GetAnimationName() const { return animationName_; }
 
 	/** @brief 再生速度の倍率 */
@@ -85,6 +98,10 @@ private:
 	std::string appliedAnimationName_;
 	bool appliedLoop_ = true;
 	float appliedSpeed_ = 1.0f;
+
+	// 次に反映するときの切り替えの秒数と、頭から出し直すか。反映したら戻す（保存しない）
+	float pendingFadeSec_ = 0.0f;
+	bool restartRequested_ = false;
 
 	// このフレームに進める時間（Update やプレビューがためる）
 	float pendingDelta_ = 0.0f;

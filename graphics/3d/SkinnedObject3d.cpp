@@ -249,7 +249,7 @@ void SkinnedObject3d::DrawOutline()
 	model_->SetResourceState(D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER);
 }
 
-void SkinnedObject3d::PlayAnimation(uint32_t animationIndex, bool loop)
+void SkinnedObject3d::PlayAnimation(uint32_t animationIndex, bool loop, float fadeSec)
 {
 	if (!model_)
 	{
@@ -262,10 +262,10 @@ void SkinnedObject3d::PlayAnimation(uint32_t animationIndex, bool loop)
 		return;
 	}
 
-	animator_.PlayAnimation(&animations[animationIndex], loop);
+	animator_.PlayAnimation(&animations[animationIndex], loop, fadeSec);
 }
 
-void SkinnedObject3d::PlayAnimation(const std::string& animationName, bool loop)
+void SkinnedObject3d::PlayAnimation(const std::string& animationName, bool loop, float fadeSec)
 {
 	if (!model_)
 	{
@@ -277,7 +277,24 @@ void SkinnedObject3d::PlayAnimation(const std::string& animationName, bool loop)
 	{
 		if (anim.name == animationName)
 		{
-			animator_.PlayAnimation(&anim, loop);
+			animator_.PlayAnimation(&anim, loop, fadeSec);
+			return;
+		}
+	}
+}
+
+void SkinnedObject3d::RestartAnimation(const std::string& animationName, bool loop, float fadeSec)
+{
+	if (!model_)
+	{
+		return;
+	}
+
+	for (const AnimationClip& clip : model_->GetAnimations())
+	{
+		if (clip.name == animationName)
+		{
+			animator_.RestartAnimation(&clip, loop, fadeSec);
 			return;
 		}
 	}
