@@ -134,12 +134,6 @@ void Input::Update() {
         return;
     }
 
-    // マウス固定の有効/無効を切り替え
-    if (TriggerKey(DIK_F1)) {
-        isMouseLockEnabled_ = !isMouseLockEnabled_;
-        Logger::Log(isMouseLockEnabled_ ? "マウス固定: 有効\n" : "マウス固定: 無効\n");
-    }
-
     // マウスの状態を更新
     {
         // マウス固定でカーソルを戻す中心。エディタでは Scene の画像の中心にする。
@@ -264,6 +258,16 @@ void Input::Update() {
         if (gameplayLocked_) {
             memset(key_, 0, sizeof(key_));
         }
+    }
+
+    // マウス固定の有効/無効を切り替え（F1）。
+    // キー状態を更新した「後」に判定する。更新前に判定すると 1 フレーム前の押下を読むことになり、
+    // 同じフレームの更新処理（IsMouseLockEnabled や TriggerKey を読む側）と 1 フレームずれて、
+    // 呼び出し側が F1 に合わせて固定を外しても、その次のフレームでもう一度切り替わってしまう。
+    // デバッグ用のシステム入力なので、ゲームのロック中でも効くようにロック前の状態（Raw）を読む
+    if (TriggerKeyRaw(DIK_F1)) {
+        isMouseLockEnabled_ = !isMouseLockEnabled_;
+        Logger::Log(isMouseLockEnabled_ ? "マウス固定: 有効\n" : "マウス固定: 無効\n");
     }
 
     // ゲームパッドの状態を更新（XInput）

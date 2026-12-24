@@ -337,6 +337,14 @@ namespace KCE
 		void SetMouseLockEnabled(bool enabled) { isMouseLockEnabled_ = enabled; }
 
 		/**
+		 * @brief マウスの固定状態を取得
+		 * @details F1 での切り替えや、他の処理による変更も含めた、実際の状態。
+		 *          呼び出し側が自分で状態を持って F1 を真似すると、食い違うことがあるので、これを読む
+		 * @return 固定が有効なら true
+		 */
+		bool IsMouseLockEnabled() const { return isMouseLockEnabled_; }
+
+		/**
 		 * @brief マウスカーソルの表示状態を設定
 		 * @param visible 表示する場合true
 		 */
