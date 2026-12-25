@@ -1,7 +1,6 @@
 #include "graphics/2d/TextSprite.h"
 
 #include "base/StringUtility.h"
-#include "graphics/2d/GlyphAtlas.h"
 
 namespace KCE
 {
@@ -58,6 +57,11 @@ void TextSprite::SetAlign(TextAlign align)
 	if (align != align_) { align_ = align; dirty_ = true; }
 }
 
+void TextSprite::SetRole(GlyphRole role)
+{
+	if (role != role_) { role_ = role; dirty_ = true; }
+}
+
 void TextSprite::SetMaxWidth(float width)
 {
 	if (width != maxWidth_) { maxWidth_ = width; dirty_ = true; }
@@ -89,15 +93,16 @@ void TextSprite::Layout()
 		return;
 	}
 
-	const float scale = fontSize_ / atlas_->GetFontPixelSize();
-	const float lineHeight = atlas_->GetLineHeight() * scale;
-	const float ascent = atlas_->GetAscent() * scale;
+	const size_t level = atlas_->GetLevel(role_, fontSize_);
+	const float scale = fontSize_ / atlas_->GetFontPixelSize(role_, level);
+	const float lineHeight = atlas_->GetLineHeight(role_, level) * scale;
+	const float ascent = atlas_->GetAscent(role_, level) * scale;
 	const float inverseTextureSize = 1.0f / static_cast<float>(GlyphAtlas::kTextureSize);
 	// 初めて使う文字はここで描き足される
 	const auto findGlyph = [&](wchar_t c)
 	{
-		const GlyphInfo* glyph = atlas_->Acquire(c);
-		return glyph ? glyph : atlas_->Acquire(kMissingGlyph);
+		const GlyphInfo* glyph = atlas_->Acquire(c, role_, level);
+		return glyph ? glyph : atlas_->Acquire(kMissingGlyph, role_, level);
 	};
 
 	// 行に分ける。日本語は単語の区切りが無いので、幅を超えたら文字単位で折り返す

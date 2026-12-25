@@ -126,7 +126,7 @@ void Framework::Initialize()
 	// ゲーム内の日本語の文字（DirectWrite）。先に描く分の転送を今のコマンドに積むので、GPU の完了待ちより前に用意する
 	constexpr uint32_t kGlyphAtlasFontSize = 48;
 	glyphAtlas_ = std::make_unique<GlyphAtlas>();
-	glyphAtlas_->Build(dxCommon_.get(), kGlyphAtlasFontSize);
+	glyphAtlas_->Build(dxCommon_.get(), kGlyphAtlasFontSize, gameConfig_.glyphFonts);
 
 	// 3Dオブジェクト共通部の初期化
 	objectCommon_ = std::make_unique<Object3dCommon>();

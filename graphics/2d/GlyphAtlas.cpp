@@ -4,6 +4,7 @@
 #include <dwrite_2.h>
 #include <wrl.h>
 #include <algorithm>
+#include <array>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -47,6 +48,38 @@ constexpr CharRange kPrefillRanges[] = {
 	{ 0xFF01, 0xFF5E }, // 全角の英数記号
 };
 
+constexpr size_t kRoleCount = static_cast<size_t>(GlyphRole::Count);
+// どの書体にも無い文字の代わり
+constexpr wchar_t kMissingGlyph = L'?';
+
+/**
+ * @brief UTF-8 から1文字取り出して、読んだ分だけ text を進める
+ * @return UTF-16 で1つに収まらない文字と、壊れた並びは kMissingGlyph
+ */
+wchar_t PopUtf8(std::string_view& text)
+{
+	constexpr uint8_t kLead2 = 0xC0;
+	constexpr uint8_t kLead3 = 0xE0;
+	constexpr uint8_t kLead4 = 0xF0;
+	constexpr uint8_t kTailMask = 0x3F;
+	constexpr uint32_t kTailBits = 6;
+	const uint8_t lead = static_cast<uint8_t>(text.front());
+	const size_t length = lead < kLead2 ? 1 : lead < kLead3 ? 2 : lead < kLead4 ? 3 : 4;
+	if (length > 3 || length > text.size())
+	{
+		text.remove_prefix((std::min)(length, text.size()));
+		return kMissingGlyph;
+	}
+	// 先頭のバイトは、長さを表すビットを落とす
+	uint32_t code = length == 1 ? lead : lead & (kTailMask >> (length - 1));
+	for (size_t i = 1; i < length; ++i)
+	{
+		code = (code << kTailBits) | (static_cast<uint8_t>(text[i]) & kTailMask);
+	}
+	text.remove_prefix(length);
+	return static_cast<wchar_t>(code);
+}
+
 uint32_t AlignUp(uint32_t value, uint32_t alignment)
 {
 	return (value + alignment - 1) / alignment * alignment;
@@ -59,13 +92,28 @@ struct GlyphAtlas::Impl
 	DirectXCommon* dxCommon = nullptr;
 
 	Microsoft::WRL::ComPtr<IDWriteFactory2> factory;
-	std::vector<Microsoft::WRL::ComPtr<IDWriteFontFace>> faces;
-	float emSize = 0.0f;
+	struct Face
+	{
+		Microsoft::WRL::ComPtr<IDWriteFontFace> face;
+		float sizeScale = 1.0f;
+	};
+	struct RoleFont
+	{
+		// 当たる書体の順
+		std::vector<Face> faces;
+		// 小さい順
+		std::vector<float> pixelSizes;
+		float ascentRatio = 0.0f;
+		float lineHeightRatio = 0.0f;
+	};
+	std::array<RoleFont, kRoleCount> roles;
+	// 書体を渡されなかった役は本文を使う。同じ絵を二重に描かないように、鍵も本文にそろえる
+	std::array<GlyphRole, kRoleCount> resolved{};
 
-	// 要素のアドレスは再ハッシュでも変わらないので、Acquire はポインタを返してよい
-	std::unordered_map<wchar_t, GlyphInfo> glyphs;
+	// 鍵は「役 + 段 + 文字」。要素のアドレスは再ハッシュでも変わらないので、Acquire はポインタを返してよい
+	std::unordered_map<uint32_t, GlyphInfo> glyphs;
 	// どのフォントにも無かった文字。毎回探し直さない
-	std::unordered_set<wchar_t> missing;
+	std::unordered_set<uint32_t> missing;
 
 	// CPU 側の濃さ（1ピクセル1バイト）。GPU へは変わった矩形だけ送る
 	std::vector<uint8_t> coverage;
@@ -114,25 +162,147 @@ struct GlyphAtlas::Impl
 		state = next;
 	}
 
+	GlyphRole Resolve(GlyphRole role) const { return resolved[static_cast<size_t>(role)]; }
+	const RoleFont& Font(GlyphRole role) const { return roles[static_cast<size_t>(Resolve(role))]; }
+
+	static uint32_t MakeKey(GlyphRole role, size_t level, wchar_t c)
+	{
+		constexpr uint32_t kRoleShift = 24;
+		constexpr uint32_t kLevelShift = 16;
+		return static_cast<uint32_t>(role) << kRoleShift | static_cast<uint32_t>(level) << kLevelShift | static_cast<uint32_t>(c);
+	}
+
+	/** @brief 書体のファイルを直接読む。読めなければ nullptr */
+	Microsoft::WRL::ComPtr<IDWriteFontFace> LoadFace(const std::filesystem::path& path);
+
+	/**
+	 * @brief 渡された書体と PC の書体から、役ごとの当たる順と大きさを決める
+	 * @return 使える書体が1つも無い役があれば偽
+	 */
+	bool SetupRoles(const std::vector<Face>& systemFaces, uint32_t fontPixelSize, const std::vector<GlyphFontDesc>& fonts);
+
 	/**
 	 * @brief 1文字を描いてアトラスへ詰める
+	 * @param font 使う書体
+	 * @param pixelSize 描く大きさ（書体ごとの倍率を掛ける前）
 	 * @return 描けたら真（空白のように絵の無い文字も真）
 	 */
-	bool Rasterize(wchar_t c, GlyphInfo& out);
+	bool Rasterize(wchar_t c, const RoleFont& font, float pixelSize, GlyphInfo& out);
 };
 
-bool GlyphAtlas::Impl::Rasterize(wchar_t c, GlyphInfo& out)
+Microsoft::WRL::ComPtr<IDWriteFontFace> GlyphAtlas::Impl::LoadFace(const std::filesystem::path& path)
+{
+	std::error_code error;
+	const std::filesystem::path fullPath = std::filesystem::absolute(path, error);
+	Microsoft::WRL::ComPtr<IDWriteFontFile> file;
+	BOOL supported = FALSE;
+	DWRITE_FONT_FILE_TYPE fileType = DWRITE_FONT_FILE_TYPE_UNKNOWN;
+	DWRITE_FONT_FACE_TYPE faceType = DWRITE_FONT_FACE_TYPE_UNKNOWN;
+	UINT32 faceCount = 0;
+	if (error
+		|| FAILED(factory->CreateFontFileReference(fullPath.c_str(), nullptr, &file))
+		|| FAILED(file->Analyze(&supported, &fileType, &faceType, &faceCount))
+		|| !supported || faceCount == 0)
+	{
+		return nullptr;
+	}
+	Microsoft::WRL::ComPtr<IDWriteFontFace> face;
+	IDWriteFontFile* files[] = { file.Get() };
+	if (FAILED(factory->CreateFontFace(faceType, 1, files, 0, DWRITE_FONT_SIMULATIONS_NONE, &face)))
+	{
+		return nullptr;
+	}
+	return face;
+}
+
+bool GlyphAtlas::Impl::SetupRoles(const std::vector<Face>& systemFaces, uint32_t fontPixelSize, const std::vector<GlyphFontDesc>& fonts)
+{
+	std::array<Face, kRoleCount> ownFaces;
+	std::array<const GlyphFontDesc*, kRoleCount> descs{};
+	for (const GlyphFontDesc& desc : fonts)
+	{
+		const size_t index = static_cast<size_t>(desc.role);
+		if (index >= kRoleCount)
+		{
+			continue;
+		}
+		descs[index] = &desc;
+		ownFaces[index] = { LoadFace(desc.filePath), desc.sizeScale };
+		if (!ownFaces[index].face)
+		{
+			Logger::Log("GlyphAtlas: 書体を読めなかったので、代わりの書体で描く: " + StringUtility::ConvertString(desc.filePath.wstring()) + "\n", Logger::LogLevel::Warning);
+		}
+	}
+
+	constexpr size_t kBody = static_cast<size_t>(GlyphRole::Body);
+	for (size_t i = 0; i < kRoleCount; ++i)
+	{
+		resolved[i] = descs[i] ? static_cast<GlyphRole>(i) : GlyphRole::Body;
+		if (!descs[i] && i != kBody)
+		{
+			continue;
+		}
+		RoleFont& font = roles[i];
+		if (ownFaces[i].face)
+		{
+			font.faces.push_back(ownFaces[i]);
+		}
+		if (i != kBody && ownFaces[kBody].face)
+		{
+			font.faces.push_back(ownFaces[kBody]);
+		}
+		font.faces.insert(font.faces.end(), systemFaces.begin(), systemFaces.end());
+		if (font.faces.empty())
+		{
+			return false;
+		}
+
+		if (descs[i])
+		{
+			for (const uint32_t size : descs[i]->pixelSizes)
+			{
+				font.pixelSizes.push_back(static_cast<float>(size));
+			}
+			std::sort(font.pixelSizes.begin(), font.pixelSizes.end());
+		}
+		if (font.pixelSizes.empty())
+		{
+			font.pixelSizes.push_back(static_cast<float>(fontPixelSize));
+		}
+
+		// 行の高さとベースラインは、指定が無ければ先頭のフォントに合わせる
+		const Face& primary = font.faces.front();
+		DWRITE_FONT_METRICS metrics{};
+		primary.face->GetMetrics(&metrics);
+		const float designToRatio = primary.sizeScale / static_cast<float>(metrics.designUnitsPerEm);
+		font.ascentRatio = static_cast<float>(metrics.ascent) * designToRatio;
+		font.lineHeightRatio = static_cast<float>(metrics.ascent + metrics.descent + metrics.lineGap) * designToRatio;
+		if (descs[i] && descs[i]->ascentRatio > 0.0f)
+		{
+			font.ascentRatio = descs[i]->ascentRatio;
+		}
+		if (descs[i] && descs[i]->lineHeightRatio > 0.0f)
+		{
+			font.lineHeightRatio = descs[i]->lineHeightRatio;
+		}
+	}
+	return true;
+}
+
+bool GlyphAtlas::Impl::Rasterize(wchar_t c, const RoleFont& font, float pixelSize, GlyphInfo& out)
 {
 	const UINT32 codePoint = static_cast<UINT32>(c);
 	IDWriteFontFace* face = nullptr;
 	UINT16 glyphIndex = 0;
-	for (const auto& candidate : faces)
+	float emSize = pixelSize;
+	for (const Face& candidate : font.faces)
 	{
 		UINT16 index = 0;
 		// 0 はそのフォントに無い（豆腐の）グリフ
-		if (SUCCEEDED(candidate->GetGlyphIndices(&codePoint, 1, &index)) && index != 0)
+		if (SUCCEEDED(candidate.face->GetGlyphIndices(&codePoint, 1, &index)) && index != 0)
 		{
-			face = candidate.Get();
+			face = candidate.face.Get();
+			emSize = pixelSize * candidate.sizeScale;
 			glyphIndex = index;
 			break;
 		}
@@ -224,14 +394,12 @@ bool GlyphAtlas::Impl::Rasterize(wchar_t c, GlyphInfo& out)
 GlyphAtlas::GlyphAtlas() = default;
 GlyphAtlas::~GlyphAtlas() = default;
 
-bool GlyphAtlas::Build(DirectXCommon* dxCommon, uint32_t fontPixelSize)
+bool GlyphAtlas::Build(DirectXCommon* dxCommon, uint32_t fontPixelSize, const std::vector<GlyphFontDesc>& fonts)
 {
 	ready_ = false;
 	impl_ = std::make_unique<Impl>();
 	Impl& atlas = *impl_;
 	atlas.dxCommon = dxCommon;
-	atlas.emSize = static_cast<float>(fontPixelSize);
-	fontPixelSize_ = atlas.emSize;
 
 	if (!dxCommon || FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory2), reinterpret_cast<IUnknown**>(atlas.factory.GetAddressOf()))))
 	{
@@ -239,46 +407,40 @@ bool GlyphAtlas::Build(DirectXCommon* dxCommon, uint32_t fontPixelSize)
 		return false;
 	}
 
-	Microsoft::WRL::ComPtr<IDWriteFontCollection> fonts;
-	if (FAILED(atlas.factory->GetSystemFontCollection(&fonts)))
+	Microsoft::WRL::ComPtr<IDWriteFontCollection> systemFonts;
+	if (FAILED(atlas.factory->GetSystemFontCollection(&systemFonts)))
 	{
 		return false;
 	}
+	std::vector<Impl::Face> systemFaces;
 	std::wstring primaryName;
 	for (const wchar_t* name : kFontFaces)
 	{
 		UINT32 familyIndex = 0;
 		BOOL exists = FALSE;
-		if (FAILED(fonts->FindFamilyName(name, &familyIndex, &exists)) || !exists)
+		if (FAILED(systemFonts->FindFamilyName(name, &familyIndex, &exists)) || !exists)
 		{
 			continue;
 		}
 		Microsoft::WRL::ComPtr<IDWriteFontFamily> family;
 		Microsoft::WRL::ComPtr<IDWriteFont> font;
 		Microsoft::WRL::ComPtr<IDWriteFontFace> face;
-		if (SUCCEEDED(fonts->GetFontFamily(familyIndex, &family))
+		if (SUCCEEDED(systemFonts->GetFontFamily(familyIndex, &family))
 			&& SUCCEEDED(family->GetFirstMatchingFont(kFontWeight, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, &font))
 			&& SUCCEEDED(font->CreateFontFace(&face)))
 		{
-			if (atlas.faces.empty())
+			if (systemFaces.empty())
 			{
 				primaryName = name;
 			}
-			atlas.faces.push_back(face);
+			systemFaces.push_back({ face });
 		}
 	}
-	if (atlas.faces.empty())
+	if (!atlas.SetupRoles(systemFaces, fontPixelSize, fonts))
 	{
 		Logger::Log("GlyphAtlas: 日本語フォントが見つからなかった。ゲーム内の文字は出ない\n", Logger::LogLevel::Error);
 		return false;
 	}
-
-	// 行の高さとベースラインは先頭のフォントに合わせる
-	DWRITE_FONT_METRICS metrics{};
-	atlas.faces.front()->GetMetrics(&metrics);
-	const float designToPixel = atlas.emSize / static_cast<float>(metrics.designUnitsPerEm);
-	ascent_ = static_cast<float>(metrics.ascent) * designToPixel;
-	lineHeight_ = static_cast<float>(metrics.ascent + metrics.descent + metrics.lineGap) * designToPixel;
 
 	atlas.coverage.assign(static_cast<size_t>(kAtlasSize) * kAtlasSize, 0);
 	DirectX::TexMetadata metadata{};
@@ -296,13 +458,31 @@ bool GlyphAtlas::Build(DirectXCommon* dxCommon, uint32_t fontPixelSize)
 	ready_ = true;
 
 	size_t prefilled = 0;
-	for (const CharRange& range : kPrefillRanges)
+	// 代わりの '?' は真っ先に描く。アトラスが一杯になっても、どの役でも必ず出せるようにしておく
+	for (size_t role = 0; role < kRoleCount; ++role)
 	{
-		for (wchar_t c = range.first; c <= range.last; ++c)
+		for (size_t level = 0; level < atlas.Font(static_cast<GlyphRole>(role)).pixelSizes.size(); ++level)
 		{
-			if (Acquire(c))
+			Acquire(kMissingGlyph, static_cast<GlyphRole>(role), level);
+		}
+	}
+	for (size_t level = 0; level < atlas.Font(GlyphRole::Body).pixelSizes.size(); ++level)
+	{
+		for (const CharRange& range : kPrefillRanges)
+		{
+			for (wchar_t c = range.first; c <= range.last; ++c)
 			{
-				++prefilled;
+				prefilled += Acquire(c, GlyphRole::Body, level) ? 1 : 0;
+			}
+		}
+	}
+	for (const GlyphFontDesc& desc : fonts)
+	{
+		for (size_t level = 0; level < atlas.Font(desc.role).pixelSizes.size(); ++level)
+		{
+			for (std::string_view rest = desc.prefillText; !rest.empty();)
+			{
+				prefilled += Acquire(PopUtf8(rest), desc.role, level) ? 1 : 0;
 			}
 		}
 	}
@@ -310,38 +490,101 @@ bool GlyphAtlas::Build(DirectXCommon* dxCommon, uint32_t fontPixelSize)
 	// 何も描けなかった場合も、読める状態にしておく
 	atlas.Transition(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
-	Logger::Log("GlyphAtlas: DirectWrite（" + StringUtility::ConvertString(primaryName) + "）で " + std::to_string(prefilled) + " 文字を先に描いた。残りは使われたときに描き足す\n");
+	constexpr uint32_t kPercent = 100;
+	const uint32_t usedPercent = (atlas.cursorY + atlas.shelfHeight) * kPercent / kAtlasSize;
+	Logger::Log("GlyphAtlas: DirectWrite（書体ファイル " + std::to_string(fonts.size()) + " 個、代わりは " + StringUtility::ConvertString(primaryName) + "）で " + std::to_string(prefilled)
+		+ " 文字を先に描いた。アトラスの " + std::to_string(usedPercent) + "% を使った。残りは使われたときに描き足す\n");
 	return true;
 }
 
-const GlyphInfo* GlyphAtlas::Acquire(wchar_t c)
+const GlyphInfo* GlyphAtlas::Acquire(wchar_t c, GlyphRole role, size_t level)
 {
 	if (!ready_)
 	{
 		return nullptr;
 	}
 	Impl& atlas = *impl_;
-	const auto found = atlas.glyphs.find(c);
+	const Impl::RoleFont& font = atlas.Font(role);
+	level = (std::min)(level, font.pixelSizes.size() - 1);
+	const uint32_t key = Impl::MakeKey(atlas.Resolve(role), level, c);
+	const auto found = atlas.glyphs.find(key);
 	if (found != atlas.glyphs.end())
 	{
 		return &found->second;
 	}
-	if (atlas.full || atlas.missing.count(c) != 0)
+	if (atlas.full || atlas.missing.count(key) != 0)
 	{
 		return nullptr;
 	}
 
 	GlyphInfo info;
-	if (!atlas.Rasterize(c, info))
+	if (!atlas.Rasterize(c, font, font.pixelSizes[level], info))
 	{
-		atlas.missing.insert(c);
+		atlas.missing.insert(key);
 		if (atlas.full)
 		{
 			Logger::Log("GlyphAtlas: アトラスが一杯になった。これ以降の新しい文字は '?' で出る\n", Logger::LogLevel::Warning);
 		}
 		return nullptr;
 	}
-	return &atlas.glyphs.emplace(c, info).first->second;
+	return &atlas.glyphs.emplace(key, info).first->second;
+}
+
+size_t GlyphAtlas::GetLevel(GlyphRole role, float drawSize) const
+{
+	if (!ready_)
+	{
+		return kLargestLevel;
+	}
+	const std::vector<float>& sizes = impl_->Font(role).pixelSizes;
+	const auto found = std::lower_bound(sizes.begin(), sizes.end(), drawSize);
+	return found == sizes.end() ? sizes.size() - 1 : static_cast<size_t>(found - sizes.begin());
+}
+
+float GlyphAtlas::MeasureWidth(std::string_view utf8, float fontSize, GlyphRole role)
+{
+	const size_t level = GetLevel(role, fontSize);
+	const float pixelSize = GetFontPixelSize(role, level);
+	if (pixelSize <= 0.0f)
+	{
+		return 0.0f;
+	}
+	float width = 0.0f;
+	while (!utf8.empty())
+	{
+		const wchar_t c = PopUtf8(utf8);
+		if (c == L'\n')
+		{
+			continue;
+		}
+		const GlyphInfo* glyph = Acquire(c, role, level);
+		if (!glyph)
+		{
+			glyph = Acquire(kMissingGlyph, role, level);
+		}
+		width += glyph ? glyph->advance : 0.0f;
+	}
+	return width * fontSize / pixelSize;
+}
+
+float GlyphAtlas::GetFontPixelSize(GlyphRole role, size_t level) const
+{
+	if (!ready_)
+	{
+		return 0.0f;
+	}
+	const std::vector<float>& sizes = impl_->Font(role).pixelSizes;
+	return sizes[(std::min)(level, sizes.size() - 1)];
+}
+
+float GlyphAtlas::GetLineHeight(GlyphRole role, size_t level) const
+{
+	return ready_ ? impl_->Font(role).lineHeightRatio * GetFontPixelSize(role, level) : 0.0f;
+}
+
+float GlyphAtlas::GetAscent(GlyphRole role, size_t level) const
+{
+	return ready_ ? impl_->Font(role).ascentRatio * GetFontPixelSize(role, level) : 0.0f;
 }
 
 void GlyphAtlas::FlushUploads()
