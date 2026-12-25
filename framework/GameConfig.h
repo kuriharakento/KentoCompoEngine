@@ -1,5 +1,8 @@
 #pragma once
 #include <string>
+#include <vector>
+
+#include "graphics/2d/GlyphAtlas.h"
 
 namespace KCE
 {
@@ -17,5 +20,7 @@ struct GameConfig
 	std::string startSceneName = "TitleScene";
 	// 起動したときにデバッグカメラをオンにしておくか（エディタのビルドだけ。F9 で切り替えられる）
 	bool debugCameraEnabledOnStart = false;
+	// ゲーム内の文字の書体。空なら PC の日本語フォントで出す
+	std::vector<GlyphFontDesc> glyphFonts;
 };
 } // namespace KCE

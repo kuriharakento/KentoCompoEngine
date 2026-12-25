@@ -4,12 +4,11 @@
 #include <vector>
 
 #include "base/GraphicsTypes.h"
+#include "graphics/2d/GlyphAtlas.h"
 #include "graphics/2d/TextSpritePipeline.h"
 
 namespace KCE
 {
-class GlyphAtlas;
-
 /**
  * @brief 文字列の揃え方。基準点（SetPosition）に対して行をどこへ置くか
  */
@@ -51,6 +50,8 @@ public:
 	void SetFontSize(float pixelSize);
 	void SetColor(const Vector4& color);
 	void SetAlign(TextAlign align);
+	/** @brief 文字の役。書体が変わる。初めは本文 */
+	void SetRole(GlyphRole role);
 	/** @brief この幅を超えたら文字単位で折り返す。0 で折り返さない */
 	void SetMaxWidth(float width);
 	/** @brief 先頭から何文字まで出すか（タイプライター送り用） */
@@ -82,6 +83,7 @@ private:
 	float fontSize_ = 48.0f;
 	Vector4 color_{ 1.0f, 1.0f, 1.0f, 1.0f };
 	TextAlign align_ = TextAlign::Left;
+	GlyphRole role_ = GlyphRole::Body;
 	float maxWidth_ = 0.0f;
 	size_t visibleCount_ = kShowAll;
 
